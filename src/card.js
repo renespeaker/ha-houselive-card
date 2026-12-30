@@ -14,10 +14,7 @@ const KIND_ICON = { light: 'bulb', motion: 'walk', ring: 'bell', open: 'door', b
 // Bedienknöpfe fürs Wandpanel: antippen für einen Schritt, gedrückt halten für mehr
 const arrow = (deg) => `<path transform="rotate(${deg} 12 12)" d="M12 19V6M6 11.500l6-6 6 6"/>`;
 const turn = '<path d="M5 12a7 7 0 1 0 2.300-5.200M7 3v4.200h4.200"/>';
-const PAD = [['left', 'Nach links drehen', turn], ['n', 'Nach oben schieben', arrow(0)], ['right', 'Nach rechts drehen', `<g transform="matrix(-1 0 0 1 24 0)">${turn}</g>`], ['w', 'Nach links schieben', arrow(-90)], ['home', 'Ganzes Haus zeigen', '<path d="M4 11.500 12 5l8 6.500M6.500 10v9h11v-9"/>'], ['e', 'Nach rechts schieben', arrow(90)], ['s', 'Nach unten schieben', arrow(180)]];
-const lens = '<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 20.500 20.500M7.500 10.500h6';
-const ZOOM = [['out', 'Haus verkleinern', 'Kleiner', `${lens}"/>`], ['in', 'Haus vergrößern', 'Größer', `${lens}M10.500 7.500v6"/>`]];
-const navBtn = ([k, l, p], t = '') => `<button data-nav="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${t}</button>`;
+const PAD = [['left', 'Nach links drehen', turn], ['n', 'Nach oben schieben', arrow(0)], ['right', 'Nach rechts drehen', `<g transform="matrix(-1 0 0 1 24 0)">${turn}</g>`], ['w', 'Nach links schieben', arrow(-90)], ['home', 'Ganzes Haus zeigen', '<path d="M4 11.500 12 5l8 6.500M6.500 10v9h11v-9"/>'], ['e', 'Nach rechts schieben', arrow(90)], ['out', 'Verkleinern', '<path d="M5 12h14"/>'], ['s', 'Nach unten schieben', arrow(180)], ['in', 'Vergrößern', '<path d="M5 12h14M12 5v14"/>']];
 const iconOf = (m, tone) => (m && m.icon && ICONS[m.icon] ? m.icon : KIND_ICON[tone] || 'dot');
 
 const DARK = '--bg:#0F1418;--card:#182028;--inner:#1F2933;--line:#26313B;--text:#E8EEF2;--muted:#9AA8B4;--border:#33414D;--good:#5FD4B1;--warn:#F2B544;--bad:#FF6B6B;--motion:#FF9F5A;--ring:#B49CFF;--light:#FFD43B;--off:#6B7682;--stage:radial-gradient(circle at 50% 45%,#1d2831,#0b0f12);--ov:#0f1418e0;--halo:#000;color-scheme:dark';
@@ -54,8 +51,8 @@ canvas{display:block;touch-action:none}.pins{position:absolute;inset:0;pointer-e
 .sw{position:absolute;left:14px;top:14px;display:flex;gap:4px;background:var(--ov);color:var(--text);border-radius:12px;padding:5px}.sw button{padding:0 14px;min-height:42px;border-radius:8px;font-weight:600;font-size:15px}.sw [aria-pressed=true]{background:var(--text);color:var(--card)}
 .cut{position:absolute;right:14px;top:14px;background:var(--ov);color:var(--muted);border-radius:12px;padding:0 14px;min-height:52px;display:flex;gap:12px;align-items:center;font-size:14px}
 input[type=range]{accent-color:var(--text);width:170px;height:32px;margin:0}
-.pad{position:absolute;right:14px;top:50%;transform:translateY(-50%);display:grid;gap:12px;color:var(--text);touch-action:none;user-select:none;-webkit-user-select:none}.mv,.zm{display:grid;gap:4px;padding:5px;background:var(--ov);border-radius:16px}.mv{grid-template-columns:repeat(3,56px);grid-auto-rows:56px}.mv [data-nav=s]{grid-column:2}.zm{grid-template-columns:1fr 1fr;grid-auto-rows:76px}
-.pad button{border-radius:12px;display:grid;place-items:center;touch-action:none}.pad button.on{background:var(--text);color:var(--card)}.zm button{background:var(--inner);align-content:center;gap:3px;font-size:14px;font-weight:600}.zm button.on{background:var(--text)}.zm span{pointer-events:none}.zm svg{width:32px}
+.pad{position:absolute;right:14px;top:50%;transform:translateY(-50%);display:grid;grid-template-columns:repeat(3,56px);grid-auto-rows:56px;gap:4px;padding:5px;background:var(--ov);color:var(--text);border-radius:16px;touch-action:none;user-select:none;-webkit-user-select:none}
+.pad button{border-radius:12px;display:grid;place-items:center;touch-action:none}.pad button.on{background:var(--text);color:var(--card)}.pad [data-nav=in],.pad [data-nav=out]{background:var(--inner)}.pad [data-nav].on{background:var(--text)}
 .pad svg{width:28px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .bar,.info{position:absolute;left:14px;right:14px;bottom:14px;background:var(--ov);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px 16px}
 .bar{display:flex;gap:16px;align-items:center}.bar .w{flex:1;min-width:0}.bar input{width:100%;display:block}.clk{font-size:26px;font-weight:800;min-width:78px;font-variant-numeric:tabular-nums}.clk.live{color:var(--good)}
@@ -101,7 +98,7 @@ class HaHouseliveCard extends HTMLElement {
     if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="app"><header><div class="badge"></div><div class="ht"><div class="ttl"></div><div class="sub"></div></div><button class="last" data-m="aktiv" hidden></button></header>
       <aside></aside><section class="stage"><div class="pins"></div><div class="sw"><button data-v="open">Aufgeklappt</button><button data-v="section">Durchgeschnitten</button></div>
-      <div class="pad" role="group" aria-label="Haus bewegen"><div class="mv">${PAD.map((x) => navBtn(x)).join('')}</div><div class="zm">${ZOOM.map(([k, l, t, p]) => navBtn([k, l, p], `<span>${t}</span>`)).join('')}</div></div>
+      <div class="pad" role="group" aria-label="Haus bewegen">${PAD.map(([k, l, p]) => `<button data-nav="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg></button>`).join('')}</div>
       <label class="cut"><span></span><input type="range" min="0" max="100"></label>
       <div class="bar" hidden><button class="btn" data-play></button><div class="clk"></div><div class="w"><div class="tk"></div><input type="range" min="0" max="1000" aria-label="Uhrzeit im Rückblick"><div class="ax"></div></div></div>
       <div class="info" hidden></div><div class="msg"><p>Das Haus wird geladen …</p></div></section><nav></nav></div>`;
