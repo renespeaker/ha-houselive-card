@@ -10,7 +10,7 @@ export class HouseScene {
     this.side = side; // freier Rand rechts für die Bedienknöpfe
     this.points = points; // Pins, die im Bild sein sollen
     this.box = box; this.house = house; this.onCable = onCable; this.onDraw = onDraw;
-    this.mode = 'open'; this.ghost = false; this.dim = false; this.cut = { open: 0.48, section: 0.46 }; this.lift = 0;
+    this.mode = 'open'; this.ghost = false; this.dim = false; this.dark = true; this.cut = { open: 0.48, section: 0.46 }; this.lift = 0;
     this.c = [house.size[0] / 2, house.center[1]];
     const r = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
     r.localClippingEnabled = true; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatio));
@@ -19,7 +19,7 @@ export class HouseScene {
     this.oc = new OrbitControls(this.cam, r.domElement);
     this.oc.maxPolarAngle = 1.5; this.oc.minDistance = 8; this.oc.maxDistance = 80;
     this._chg = () => this.draw(); this.oc.addEventListener('change', this._chg);
-    this.s.add(new T.HemisphereLight(0xdfe9f2, 0x3a4048, 1.9));
+    this.sky = new T.HemisphereLight(0xdfe9f2, 0x3a4048, 1.9); this.s.add(this.sky);
     const sun = new T.DirectionalLight(0xffffff, 1.7); sun.position.set(-14, 24, 9); this.s.add(sun);
     this.geo = {}; for (const k of Object.keys(house.mesh)) this.geo[k] = this._geometry(house.mesh[k]);
     this.sx = new T.Plane(new T.Vector3(1, 0, 0), 99);
@@ -83,6 +83,8 @@ export class HouseScene {
 
   look({ ghost, dim }) { if (ghost === this.ghost && dim === this.dim) return; this.ghost = ghost; this.dim = dim; this.apply(); }
 
+  setDark(dark) { if (dark === this.dark) return; this.dark = dark; this.sky.intensity = dark ? 1.9 : 2.7; this.apply(); this.draw(); }
+
   apply() {
     const open = this.mode === 'open'; const { ghost, dim } = this; const h = 0.25 + this.cut.open * 2.5; const w = this.house.size[0];
     const x = (this.cut.section * (w + 0.4) - 0.2) - this.c[0];
@@ -91,9 +93,9 @@ export class HouseScene {
       const y = this.level(i); o.g.position.y = y;
       o.lo.constant = -(o.f.clip[0] + y); o.hi.constant = (open ? Math.min(o.f.clip[1], o.f.z + h) : o.f.clip[1]) + y;
       for (const m of o.mats) {
-        if (m.kind === 'wall' || m.kind === 'solid') { m.transparent = ghost; m.opacity = ghost ? (m.kind === 'wall' ? 0.2 : 0.1) : 1; m.depthWrite = !ghost; m.color.set(ghost ? 0xaebbc6 : dim ? 0x8a949c : 0xffffff); }
-        if (m.kind === 'cap') { m.transparent = ghost; m.opacity = ghost ? 0.35 : 1; m.depthWrite = !ghost; }
-        if (m.kind === 'edge') m.opacity = ghost ? 0.45 : 0.18;
+        if (m.kind === 'wall' || m.kind === 'solid') { m.transparent = ghost; m.opacity = ghost ? (m.kind === 'wall' ? (this.dark ? 0.2 : 0.16) : 0.1) : 1; m.depthWrite = !ghost; m.color.set(ghost ? (this.dark ? 0xaebbc6 : 0x8b9bab) : dim ? (this.dark ? 0x8a949c : 0xd9dee2) : 0xffffff); }
+        if (m.kind === 'cap') { m.transparent = ghost; m.opacity = ghost ? (this.dark ? 0.35 : 0.28) : 1; m.depthWrite = !ghost; }
+        if (m.kind === 'edge') { m.opacity = ghost ? 0.45 : 0.18; m.color.set(this.dark ? 0x7d8d9a : 0x4a5966); }
         m.needsUpdate = true;
       }
     });
