@@ -31,6 +31,8 @@ Das Haus lässt sich drehen, zoomen, aufklappen und durchschneiden. Gezeichnet w
 
 ## Optionen
 
+Die Liste „Im Haus“ lässt Nebensächliches weg: Einstellungen eines Geräts und alles, was sich nach einem Neustart von Home Assistant nur neu meldet. Unter „Alles“ steht es weiterhin.
+
 Pflicht ist nur `model`. Alles andere erklärt die [Beispiel-Ansicht](examples/wandpanel.yaml).
 
 - **Räume** kommen aus den Bereichen in Home Assistant. Heißen sie anders als im Modell, hilft `areas`.

@@ -2,7 +2,7 @@ import { HouseScene } from './scene.js';
 import { ICONS } from './icons.js';
 import { esc, clock, ago, normalizeConfig, placer, liveItems, markerLive, findFaults, activityRow, mergeRows, visibleRows, activeAt, matches, historyStrip, cableRoute, findCable, parseHouse, isDark, stateText } from './logic.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const COL = { light: '#FFD43B', motion: '#FF9F5A', ring: '#B49CFF', open: '#FF6B6B', bad: '#FF6B6B', warn: '#F2B544', good: '#5FD4B1', off: '#6B7682' };
 const MODES = { live: 'Haus live', aktiv: 'Aktivität', fehler: 'Fehler finden', leitungen: 'Leitungen' };
 const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${ICONS[n] || ICONS.dot}"/></svg>`;
@@ -167,7 +167,7 @@ class HaHouseliveCard extends HTMLElement {
     this._pend = [];
     this._rows = mergeRows(this._rows, add, now - this._c.hours * 3600000);
     this._rev = (this._rev || 0) + 1;
-    const hot = fresh ? add.filter((r) => !r.calm && r.placed && now - r.at < 20000).pop() : null;
+    const hot = fresh ? add.filter((r) => !r.calm && !r.minor && !r.settle && r.placed && now - r.at < 20000).pop() : null;
     if (hot) { this._flash = hot; clearTimeout(this._ft); this._ft = setTimeout(() => { this._flash = null; this._queue(true); }, 8000); }
   }
 
@@ -313,6 +313,7 @@ class HaHouseliveCard extends HTMLElement {
     const xy = this._pinData.map(({ m }) => sc.project(sc.at(m.pos[0], m.pos[1], m.abs ? m.z : F[m.floor].z + Number(m.z), m.floor)));
     // Beschriftungen weichen einander und den Symbolen aktiver Pins aus
     const boxes = xy.map(([x, y], i) => [x, y - 38, this._pinData[i].on ? 17 : -999, i]);
+    this.$.pins.querySelectorAll('.fl').forEach((el, i) => { const [x, y] = sc.project(sc.at(0, this._house.size[1] * 0.7, F[i].z + (i ? 0.35 : 0.55), i)); el.style.left = `${x}px`; el.style.top = `${y}px`; boxes.push([x, y, el.offsetWidth / 2, -1]); });
     this.$.pins.querySelectorAll('.pin').forEach((el, i) => {
       const { m } = this._pinData[i] || {}; if (!m) return;
       const [x, y] = xy[i]; el.style.left = `${x}px`; el.style.top = `${y}px`;
@@ -320,19 +321,21 @@ class HaHouseliveCard extends HTMLElement {
       for (let k = 0; k < 6 && boxes.some((q) => q[3] !== i && Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - (y - o)) < 28); k++) o += 29;
       b.style.bottom = `${o}px`; boxes.push([x, y - o, w]);
     });
-    this.$.pins.querySelectorAll('.fl').forEach((el, i) => { const [x, y] = sc.project(sc.at(0, this._house.size[1] * 0.22, F[i].z + (i ? 0.35 : 0.55), i)); el.style.left = `${x}px`; el.style.top = `${y}px`; });
   }
 
   _head(items, faults, now) {
     const e = this.$; const by = (t) => items.filter((i) => i.tone === t);
     const alarm = faults.find((f) => f.level >= 4); const ring = by('ring')[0]; const open = by('open'); const mv = by('motion'); const li = by('light'); const run = by('good').filter((i) => i.id && i.marker && i.marker.entity);
     let t = 'Alles ruhig'; let c = 'good'; let ic = 'home';
+    const bad = faults.filter((f) => f.level >= 2);
+    if (bad.length) { t = faults.length === 1 ? `${bad[0].name} ${bad[0].title}` : `${faults.length} Stellen melden sich`; c = bad.some((f) => f.tone === 'bad') ? 'bad' : 'warn'; ic = 'alert'; }
+    const calm = !bad.length;
     if (li.length) { t = li.length === 1 ? `${li[0].name} an` : `${li.length} Lichter an`; c = 'light'; ic = 'bulb'; }
     if (mv.length) { t = `Bewegung: ${mv[0].name}`; c = 'motion'; ic = 'walk'; }
     if (open.length) { t = open.length === 1 ? `${open[0].name} offen` : `${open.length} Türen oder Fenster offen`; c = 'bad'; ic = 'door'; }
     if (ring) { t = 'Es klingelt'; c = 'ring'; ic = 'bell'; }
     if (alarm) { t = `${alarm.title}: ${alarm.name}`; c = 'bad'; ic = 'alert'; }
-    const s = []; if (li.length && c !== 'light') s.push(plural(li.length, 'Licht an', 'Lichter an')); if (run.length) s.push(`${run.map((r) => r.name).join(', ')} läuft`); if (faults.length) s.push(plural(faults.length, 'Stelle meldet sich', 'Stellen melden sich'));
+    const s = []; if (li.length && c !== 'light') s.push(plural(li.length, 'Licht an', 'Lichter an')); if (run.length) s.push(`${run.map((r) => r.name).join(', ')} läuft`); if (ic === 'alert' && !alarm) s.push(faults.map((f) => f.name).join(', ')); else if (faults.length) s.push(plural(faults.length, calm ? 'Hinweis' : 'Stelle meldet sich', calm ? 'Hinweise' : 'Stellen melden sich'));
     e.badge.style.setProperty('--c', `var(--${c})`); this._put('badge', e.badge, svg(ic)); e.ttl.textContent = t; e.sub.textContent = s.join(' · ') || 'Keine Fehler, nichts offen';
     const l = visibleRows(this._rows, { filter: 'haus', limit: 1 })[0]; e.last.hidden = !l;
     if (l) this._put('last', e.last, `<i class="d" style="--c:${COL[l.tone]}"></i><div><b>${esc(l.name)}: ${esc(l.text)}</b><span>zuletzt, ${esc(ago(l.at, now))}</span></div>`);
@@ -388,7 +391,7 @@ class HaHouseliveCard extends HTMLElement {
     const key = `${this._rev}|${Math.floor(now / 60000)}`;
     if (this._sig.tk !== key) {
       this._sig.tk = key; const slot = new Map();
-      for (const r of this._rows) if (r.placed && !r.calm && r.tone !== 'off') slot.set(Math.round((r.at - from) / span * 240), r.tone);
+      for (const r of this._rows) if (r.placed && !r.calm && !r.minor && !r.settle && r.tone !== 'off') slot.set(Math.round((r.at - from) / span * 240), r.tone);
       e.tk.innerHTML = [...slot].map(([x, tn]) => `<i style="--c:${COL[tn]};left:${(x / 2.4).toFixed(1)}%"></i>`).join('');
       e.ax.innerHTML = [0, 1, 2, 3, 4].map((i) => `<span>${i === 4 ? 'jetzt' : clock(from + span * i / 4)}</span>`).join('');
     }

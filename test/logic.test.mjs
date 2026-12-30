@@ -56,6 +56,23 @@ test('Aktivität: sortiert, ohne Doppelte, alte fallen weg, Wiederholungen zusam
   assert.equal(L.visibleRows(rows, { filter: 'ohne' }).length, 0);
 });
 
+test('Aktivität: Einstellungen eines Geräts mit Pin sind nebensächlich', () => {
+  const h = mk({ 'switch.s': st('on'), 'switch.s_halb': st('off'), 'binary_sensor.s_tuer': st('off', { device_class: 'door' }), 'switch.andere': st('on') }, { 'switch.s': ['kueche', 'd1'], 'switch.s_halb': ['kueche', 'd1'], 'binary_sensor.s_tuer': ['kueche', 'd1'], 'switch.andere': ['kueche', 'd2'] });
+  h.entities['switch.led'] = { entity_id: 'switch.led', area_id: 'kueche', entity_category: 'config' };
+  const p = L.placer(base({ markers: [{ entity: 'switch.s', name: 'Spülmaschine', pos: [1, 7] }] }), house, h);
+  const rows = ['switch.s', 'switch.s_halb', 'binary_sensor.s_tuer', 'switch.andere', 'switch.led', 'number.s_zeit'].map((id, i) => L.activityRow({ when: NOW / 1000 + i, entity_id: id, state: 'on' }, h, p));
+  assert.deepEqual(L.visibleRows(rows).map((r) => r.id), ['switch.andere', 'binary_sensor.s_tuer', 'switch.s']);
+  assert.equal(L.visibleRows(rows, { filter: 'alles' }).length, 6);
+});
+
+test('Aktivität: Neustart füllt die Liste nicht, alte Klingelzeiten zählen nicht als Klingeln', () => {
+  const h = mk({}, { 'light.k': ['kueche'], 'event.haus_doorbell': ['kueche'] }); const p = L.placer(base(), house, h); const s = NOW / 1000;
+  const row = (when, id, state, o = {}) => L.activityRow({ when, entity_id: id, state, ...o }, h, p);
+  const rows = L.mergeRows([], [row(s - 600, 'light.k', 'on'), row(s + 20, 'light.k', 'off'), L.activityRow({ when: s, domain: 'homeassistant', name: 'Home Assistant', message: 'started' }, h, p), row(s + 900, 'event.haus_doorbell', new Date(NOW - 5 * 3600000).toISOString()), row(s + 1000, 'event.haus_doorbell', new Date(NOW + 1000000).toISOString())], 0);
+  assert.deepEqual(L.visibleRows(rows).map((r) => [r.id, r.at]), [['event.haus_doorbell', NOW + 1000000], ['light.k', NOW - 600000]]);
+  assert.deepEqual(L.activeAt(rows, NOW + 910000, h), []);
+});
+
 test('Rückblick: an, aus und schon vorher an', () => {
   const h = mk({ 'light.k': st('off'), 'light.w': st('off') }, { 'light.k': ['kueche'], 'light.w': ['wz'] });
   const p = L.placer(base(), house, h);

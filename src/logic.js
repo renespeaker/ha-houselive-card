@@ -35,13 +35,19 @@ export const matches = (id, patterns) => patterns.some((p) => new RegExp(`^${Str
 
 // ---------- Orte ----------
 
+const SETTING = ['number', 'select', 'button', 'text', 'time', 'date', 'datetime', 'update'];
+const TELLS = ['opening', 'motion', 'motion_stamp', 'bell', 'alarm', 'battery', 'problem', 'light', 'cover'];
+
 // Liefert zu jeder Entität ihren Platz: fester Pin aus der YAML oder Raum über den HA-Bereich.
 export function placer(config, house, hass) {
   const pins = new Map();
   config.markers.forEach((m) => ['entity', 'operation', 'progress', 'finish', 'value', 'also'].forEach((k) => list(m[k]).forEach((id) => id && !pins.has(id) && pins.set(id, m))));
   const byName = new Map();
   house.rooms.forEach((r) => [r.name, ...(r.aliases || []), ...list(config.areas[r.name])].forEach((n) => byName.set(norm(n), r)));
+  const pinned = new Set([...pins.keys()].map((id) => hass.entities && hass.entities[id] && hass.entities[id].device_id).filter(Boolean));
   const cache = new Map();
+  // Einstellungen und Nebenwerte: Hat ein Gerät einen Pin, zählt nur, was dort steht
+  const side = (id, ent) => !pins.has(id) && Boolean(ent) && (Boolean(ent.entity_category) || SETTING.includes(domainOf(id)) || (pinned.has(ent.device_id) && !TELLS.includes(kindOf(id, hass.states[id], null))));
   return (id) => {
     if (!id) return { room: null, marker: null };
     if (cache.has(id)) return cache.get(id);
@@ -57,7 +63,7 @@ export function placer(config, house, hass) {
     const area = areaId && hass.areas && hass.areas[areaId];
     let room = area ? byName.get(norm(area.name)) || byName.get(norm(areaId)) || null : null;
     if (marker) room = (marker.room && byName.get(norm(marker.room))) || roomAt(house, marker) || (marker.outside === undefined ? room : null);
-    const r = { room, marker, area: area ? area.name : null, device: (ent && ent.device_id) || null, deviceName: dev ? dev.name_by_user || dev.name : null };
+    const r = { room, marker, area: area ? area.name : null, minor: side(id, ent), device: (ent && ent.device_id) || null, deviceName: dev ? dev.name_by_user || dev.name : null };
     cache.set(id, r);
     return r;
   };
@@ -152,10 +158,13 @@ export function activityRow(e, hass, place) {
   const at = typeof e.when === 'number' ? e.when * 1000 : new Date(e.when).getTime();
   const name = (p.marker && p.marker.name) || e.name || (st && st.attributes && st.attributes.friendly_name) || id || 'Home Assistant';
   const hasState = e.state !== undefined && e.state !== null;
+  // Ereignisse tragen ihre Uhrzeit als Zustand. Liegt sie weit zurück, wurde der alte Wert nur wiederhergestellt.
+  const stamp = hasState && ['event', 'image', 'button'].includes(domainOf(id)) ? new Date(e.state).getTime() : NaN;
+  const old = Number.isFinite(stamp) && at - stamp > 120000;
   const text = hasState ? stateText(id, e.state, st, p.marker, hass)
     : e.domain === 'automation' ? 'Automation ausgelöst' : e.domain === 'script' ? 'Skript gestartet' : e.message || 'Ereignis';
   const by = e.context_domain === 'automation' || e.context_event_type === 'automation_triggered' ? `durch „${e.context_name || e.context_entity_id_name || 'Automation'}“` : '';
-  return { at, id, name, text, by, state: hasState ? e.state : null, tone: hasState ? toneOf(id, e.state, st, p.marker) : 'off', room: p.room, marker: p.marker, area: p.area, placed: Boolean(p.room || p.marker), calm: CALM.includes(text) };
+  return { at, id, name, text, by, state: hasState ? e.state : null, tone: hasState ? toneOf(id, e.state, st, p.marker) : 'off', room: p.room, marker: p.marker, area: p.area, placed: Boolean(p.room || p.marker), minor: Boolean(p.minor), restart: e.domain === 'homeassistant' && !hasState, old, calm: old || CALM.includes(text) };
 }
 
 export const keyOf = (r) => `${r.at}|${r.id}|${r.state}|${r.text}`;
@@ -165,6 +174,9 @@ export function mergeRows(rows, add, from, max = 6000) {
   const seen = new Set(rows.map(keyOf));
   const out = rows.concat(add.filter((r) => Number.isFinite(r.at) && !seen.has(keyOf(r)) && seen.add(keyOf(r)))).filter((r) => r.at >= from);
   out.sort((a, b) => a.at - b.at);
+  // Nach einem Neustart melden sich alle Geräte neu. Das ist keine Aktivität.
+  const boots = out.filter((r) => r.restart).map((r) => r.at);
+  if (boots.length) out.forEach((r) => { r.settle = !r.restart && r.state !== null && boots.some((b) => r.at > b - 180000 && r.at < b + 180000); });
   return out.length > max ? out.slice(-max) : out;
 }
 
@@ -174,6 +186,7 @@ export function visibleRows(rows, { until = Infinity, filter = 'haus', limit = 4
   for (let i = rows.length - 1; i >= 0 && out.length < limit; i--) {
     const r = rows[i];
     if (r.at > until || r.calm) continue;
+    if (filter !== 'alles' && (r.minor || r.settle)) continue;
     if (filter === 'haus' && !r.placed) continue;
     if (filter === 'ohne' && r.placed) continue;
     const last = out[out.length - 1];
@@ -190,7 +203,7 @@ export function activeAt(rows, t, hass) {
   const last = new Map();
   const next = new Map();
   for (const r of rows) {
-    if (!r.id || r.state === null || !r.placed) continue;
+    if (!r.id || r.state === null || !r.placed || r.minor || r.old) continue;
     if (r.at <= t) last.set(r.id, r);
     else if (!next.has(r.id)) next.set(r.id, r);
   }
