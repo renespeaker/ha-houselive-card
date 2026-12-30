@@ -2,7 +2,7 @@ import { HouseScene } from './scene.js';
 import { ICONS } from './icons.js';
 import { NAV_TAP, navAmount, labelSpot, esc, clock, ago, normalizeConfig, placer, liveItems, markerLive, findFaults, activityRow, mergeRows, visibleRows, activeAt, matches, historyStrip, cableRoute, findCable, parseHouse, isDark, stateText } from './logic.js';
 
-const VERSION = '0.1.4';
+const VERSION = '0.1.5';
 const COL = { light: '#FFD43B', motion: '#FF9F5A', ring: '#B49CFF', open: '#FF6B6B', bad: '#FF6B6B', warn: '#F2B544', good: '#5FD4B1', off: '#6B7682' };
 const COL_HELL = { light: '#E0A800', motion: '#E9813A', ring: '#8F63E8', open: '#E05252', bad: '#E05252', warn: '#DB9A0B', good: '#2BAE88', off: '#7C8792' };
 // Leitungsfarben auf hellem Grund kräftiger

@@ -135,6 +135,21 @@ test('Leitungen: Weg bis zum Schrank, „Dose 1“ ist nicht „Dose 10“', () 
   assert.equal(L.findCable({ tubes: [{ name: 'Dose 10' }] }, 'Dose 1'), null);
 });
 
+test('Leitungen: Weg geht durch Geräte hindurch, Ringe eines Heizkreises gehören zusammen', () => {
+  const box = (x) => [x - 0.1, -0.1, -0.1, x + 0.1, 0.1, 0.1];
+  const tube = (kind, name, ...path) => ({ kind, name, path });
+  const hubs = [{ name: 'Station', kinds: ['wasser'], box: box(0) }, { name: 'Speicher', kinds: [], via: ['wasser'], box: box(3) }, { name: 'Verteiler', kinds: ['kreis'], box: box(9) }];
+  const tubes = [tube('wasser', 'Zuleitung', [0, 0, 0], [2.95, 0, 0]), tube('wasser', 'Bad', [3.09, 0.09, 0], [5, 4, 0]), tube('wasser', 'Lose', [20, 0, 0], [21, 0, 0]),
+    tube('kreis', 'Zulauf', [9, 0, 0], [12, 0, 0]), tube('kreis', 'Außen', [12, 0, 0], [15, 0, 0], [15, 3, 0], [12, 3, 0], [12, 0, 0]), tube('kreis', 'Innen', [13, 1, 0], [14, 1, 0], [14, 2, 0], [13, 1, 0]), tube('kreis', 'Nachbar', [30, 0, 0], [31, 0, 0])];
+  const go = (links, name) => { const r = L.cableRoute({ hubs, tubes, links }, tubes.find((t) => t.name === name)); return [r.target, r.path.map((t) => t.name).sort()]; };
+  const links = [[[12, 0, 0], [13, 1, 0]]];
+  assert.deepEqual(go(links, 'Bad'), ['Station', ['Bad', 'Zuleitung']]);
+  assert.deepEqual(go(links, 'Lose'), [null, ['Lose']]);
+  assert.deepEqual(go(links, 'Innen'), ['Verteiler', ['Außen', 'Innen', 'Zulauf']]);
+  assert.deepEqual(go(links, 'Außen'), ['Verteiler', ['Außen', 'Innen', 'Zulauf']]);
+  assert.deepEqual(go(undefined, 'Innen'), [null, ['Innen']]);
+});
+
 test('Texte sind geschützt', () => assert.equal(L.esc('<img src=x onerror="a">'), '&lt;img src=x onerror=&quot;a&quot;&gt;'));
 
 test('Bedienknöpfe: kleiner Schritt beim Antippen, beim Halten erst langsam', () => {

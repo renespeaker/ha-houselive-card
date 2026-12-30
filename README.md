@@ -46,7 +46,7 @@ Fehler aus dem Systemprotokoll zeigt Home Assistant nur Benutzern mit Administra
 
 ## Eigenes Haus
 
-Die Hausdatei ist ein SVG mit den Daten im Element `<metadata id="haus">`. [test/musterhaus.mjs](test/musterhaus.mjs) baut das Musterhaus und zeigt alle Felder: Geschosse, Räume, Flächen, Leitungen und Schränke, Maße in Metern.
+Die Hausdatei ist ein SVG mit den Daten im Element `<metadata id="haus">`. [test/musterhaus.mjs](test/musterhaus.mjs) baut das Musterhaus und zeigt alle Felder: Geschosse, Räume, Flächen, Leitungen und Schränke, Maße in Metern. Bei Leitungen, die sich nicht berühren, helfen zwei freiwillige Angaben: `via` an einem Schrank nennt die Arten, die nur hindurchgehen, und `cables.links` verbindet je zwei Punkte, zum Beispiel die Ringe eines Heizkreises.
 
 ## Entwickeln
 
