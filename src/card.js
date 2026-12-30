@@ -2,12 +2,16 @@ import { HouseScene } from './scene.js';
 import { ICONS } from './icons.js';
 import { esc, clock, ago, normalizeConfig, placer, liveItems, markerLive, findFaults, activityRow, mergeRows, visibleRows, activeAt, matches, historyStrip, cableRoute, findCable, parseHouse, isDark, stateText } from './logic.js';
 
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const COL = { light: '#FFD43B', motion: '#FF9F5A', ring: '#B49CFF', open: '#FF6B6B', bad: '#FF6B6B', warn: '#F2B544', good: '#5FD4B1', off: '#6B7682' };
 const MODES = { live: 'Haus live', aktiv: 'Aktivität', fehler: 'Fehler finden', leitungen: 'Leitungen' };
 const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${ICONS[n] || ICONS.dot}"/></svg>`;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const KIND_ICON = { light: 'bulb', motion: 'walk', ring: 'bell', open: 'door', bad: 'alert', warn: 'alert', good: 'plug' };
+// Bedienknöpfe fürs Wandpanel: antippen für einen Schritt, gedrückt halten für mehr
+const arrow = (deg) => `<path transform="rotate(${deg} 12 12)" d="M12 19V6M6 11.500l6-6 6 6"/>`;
+const turn = '<path d="M5 12a7 7 0 1 0 2.300-5.200M7 3v4.200h4.200"/>';
+const PAD = [['left', 'Nach links drehen', turn], ['n', 'Nach oben schieben', arrow(0)], ['right', 'Nach rechts drehen', `<g transform="matrix(-1 0 0 1 24 0)">${turn}</g>`], ['w', 'Nach links schieben', arrow(-90)], ['home', 'Ganzes Haus zeigen', '<path d="M4 11.500 12 5l8 6.500M6.500 10v9h11v-9"/>'], ['e', 'Nach rechts schieben', arrow(90)], ['out', 'Verkleinern', '<path d="M5 12h14"/>'], ['s', 'Nach unten schieben', arrow(180)], ['in', 'Vergrößern', '<path d="M5 12h14M12 5v14"/>']];
 const iconOf = (m, tone) => (m && m.icon && ICONS[m.icon] ? m.icon : KIND_ICON[tone] || 'dot');
 
 const DARK = '--bg:#0F1418;--card:#182028;--inner:#1F2933;--line:#26313B;--text:#E8EEF2;--muted:#9AA8B4;--border:#33414D;--good:#5FD4B1;--warn:#F2B544;--bad:#FF6B6B;--motion:#FF9F5A;--ring:#B49CFF;--light:#FFD43B;--off:#6B7682;color-scheme:dark';
@@ -44,6 +48,9 @@ canvas{display:block;touch-action:none}.pins{position:absolute;inset:0;pointer-e
 .sw{position:absolute;left:14px;top:14px;display:flex;gap:4px;background:#0f1418cc;color:var(--text);border-radius:12px;padding:5px}.sw button{padding:0 14px;min-height:42px;border-radius:8px;font-weight:600;font-size:15px}.sw [aria-pressed=true]{background:var(--text);color:#10161b}
 .cut{position:absolute;right:14px;top:14px;background:#0f1418cc;color:var(--muted);border-radius:12px;padding:0 14px;min-height:52px;display:flex;gap:12px;align-items:center;font-size:14px}
 input[type=range]{accent-color:var(--text);width:170px;height:32px;margin:0}
+.pad{position:absolute;right:14px;top:50%;transform:translateY(-50%);display:grid;grid-template-columns:repeat(3,56px);grid-auto-rows:56px;gap:4px;padding:5px;background:#0f1418cc;color:var(--text);border-radius:16px;touch-action:none;user-select:none;-webkit-user-select:none}
+.pad button{border-radius:12px;display:grid;place-items:center;touch-action:none}.pad button.on{background:var(--text);color:#10161b}.pad [data-nav=in],.pad [data-nav=out]{background:var(--inner)}.pad [data-nav].on{background:var(--text)}
+.pad svg{width:28px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .bar,.info{position:absolute;left:14px;right:14px;bottom:14px;background:#0f1418ee;color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px 16px}
 .bar{display:flex;gap:16px;align-items:center}.bar .w{flex:1;min-width:0}.bar input{width:100%;display:block}.clk{font-size:26px;font-weight:800;min-width:78px;font-variant-numeric:tabular-nums}.clk.live{color:var(--good)}
 .tk{position:relative;height:14px}.tk i{position:absolute;width:3px;height:12px;border-radius:2px;background:var(--c);transform:translateX(-1px)}
@@ -56,7 +63,7 @@ nav{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
 .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:40px;color:var(--text)}.msg p{max-width:460px}.msg b{display:block;font-size:20px;margin-bottom:8px}
 [hidden]{display:none!important}
 @container (max-width:900px){.app{height:auto;grid-template:auto 64vh auto auto/minmax(0,1fr);padding:10px}header{padding:14px;gap:14px;flex-wrap:wrap}.badge{width:48px;height:48px;border-radius:12px}.badge svg{width:28px}.ttl{font-size:23px;white-space:normal}.last{width:100%}
-nav{grid-template-columns:1fr 1fr;order:1}nav button{padding:10px 14px}aside{order:2;overflow:visible}.cut{top:74px;right:auto;left:14px}.pin:not(.pick) b{display:none}.bar{flex-wrap:wrap;gap:8px 12px}.bar .w{flex-basis:100%}.info.up{bottom:150px}}
+nav{grid-template-columns:1fr 1fr;order:1}nav button{padding:10px 14px}aside{order:2;overflow:visible}.pad{display:none}.cut{top:74px;right:auto;left:14px}.pin:not(.pick) b{display:none}.bar{flex-wrap:wrap;gap:8px 12px}.bar .w{flex-basis:100%}.info.up{bottom:150px}}
 @media (prefers-reduced-motion:reduce){.row.new{animation:none}}
 `;
 
@@ -88,6 +95,7 @@ class HaHouseliveCard extends HTMLElement {
     if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="app"><header><div class="badge"></div><div class="ht"><div class="ttl"></div><div class="sub"></div></div><button class="last" data-m="aktiv" hidden></button></header>
       <aside></aside><section class="stage"><div class="pins"></div><div class="sw"><button data-v="open">Aufgeklappt</button><button data-v="section">Durchgeschnitten</button></div>
+      <div class="pad" role="group" aria-label="Haus bewegen">${PAD.map(([k, l, p]) => `<button data-nav="${k}" aria-label="${l}"><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg></button>`).join('')}</div>
       <label class="cut"><span></span><input type="range" min="0" max="100"></label>
       <div class="bar" hidden><button class="btn" data-play></button><div class="clk"></div><div class="w"><div class="tk"></div><input type="range" min="0" max="1000" aria-label="Uhrzeit im Rückblick"><div class="ax"></div></div></div>
       <div class="info" hidden></div><div class="msg"><p>Das Haus wird geladen …</p></div></section><nav></nav></div>`;
@@ -98,7 +106,10 @@ class HaHouseliveCard extends HTMLElement {
       this._wired = true;
       root.addEventListener('click', (e) => this._click(e));
       root.addEventListener('input', (e) => this._input(e));
-      root.addEventListener('pointerdown', () => this._touch(), { passive: true });
+      root.addEventListener('pointerdown', (e) => { this._touch(); const b = e.target.closest('[data-nav]'); if (b && e.button === 0) this._navStart(b); }, { passive: true });
+      ['pointerup', 'pointercancel'].forEach((n) => root.addEventListener(n, () => this._navStop()));
+      root.addEventListener('pointerout', (e) => { if (this._nv && e.target.closest('[data-nav]') === this._nv.b) this._navStop(); });
+      root.addEventListener('contextmenu', (e) => { if (e.target.closest('.pad')) e.preventDefault(); });
     }
     this._ro = new ResizeObserver(() => this._fit()); this._ro.observe(this);
     this._tick = setInterval(() => { this._idle(); this._queue(); }, 10000);
@@ -111,6 +122,7 @@ class HaHouseliveCard extends HTMLElement {
   _stop() {
     if (!this._on) return;
     this._on = false; this._gen = (this._gen || 0) + 1;
+    if (this._nv) { cancelAnimationFrame(this._nv.f); this._nv = null; }
     clearInterval(this._tick); clearTimeout(this._t); clearInterval(this._playing); this._playing = 0; clearTimeout(this._retry); clearTimeout(this._ft);
     if (this._ro) this._ro.disconnect();
     document.removeEventListener('visibilitychange', this._vis);
@@ -132,7 +144,7 @@ class HaHouseliveCard extends HTMLElement {
       this._house = house; this._place = null;
       this._layers = this._layers || Object.fromEntries(Object.entries(house.cables.kinds).map(([k, v]) => [k, v.on !== false]));
       this._fit();
-      this._scene = new HouseScene(this.$.stage, house, { pixelRatio: this._c.pixel_ratio || 1.5, onDraw: () => this._pos(), onCable: (t) => { this._cable = t; this._queue(true); } });
+      this._scene = new HouseScene(this.$.stage, house, { pixelRatio: this._c.pixel_ratio || 1.5, side: this._side(), points: this._c.markers.filter((m) => m.show !== false), onDraw: () => this._pos(), onCable: (t) => { this._cable = t; this._queue(true); } });
       this._scene.mode = this._view; this._scene.apply(); this._scene.size();
       this.$.msg.hidden = true;
       this._raw(); this._queue(true);
@@ -173,6 +185,19 @@ class HaHouseliveCard extends HTMLElement {
 
   _placer() { return this._place || (this._place = placer(this._c, this._house, this._hass)); }
 
+  _navStart(b) {
+    if (this._nv) { cancelAnimationFrame(this._nv.f); this._nv.b.classList.remove('on'); }
+    const what = b.dataset.nav; const nv = { b, t0: performance.now(), last: performance.now(), held: true }; this._nv = nv; b.classList.add('on');
+    if (what === 'home') { if (this._scene) this._scene.home(); setTimeout(() => b.classList.remove('on'), 200); this._nv = null; return; }
+    const step = (t) => {
+      if (this._nv !== nv || !this._scene) return;
+      const dt = Math.min(0.05, Math.max(0, (t - nv.last) / 1000)); nv.last = Math.max(t, nv.last); this._scene.nav(what, dt);
+      if (nv.held || t - nv.t0 < 260) nv.f = requestAnimationFrame(step); else { b.classList.remove('on'); this._nv = null; }
+    };
+    nv.f = requestAnimationFrame(step);
+  }
+  _navStop() { if (this._nv) { this._nv.held = false; this._touch(); } }
+
   _touch() { this._last = Date.now(); }
   _idle() {
     if (!this._c.return_s || !this._last || Date.now() - this._last < this._c.return_s * 1000 || this._playing) return;
@@ -183,6 +208,7 @@ class HaHouseliveCard extends HTMLElement {
 
   _click(e) {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.nav) { if (e.detail === 0) { this._navStart(b); this._navStop(); } return; } // Tastatur
     if (d.m) { this._mode = d.m; this._sel = null; this._hub = null; this._cable = null; this._hold(); if (d.m !== 'aktiv') this._at = null; if (d.m === 'fehler') this._syslog(); }
     else if (d.v) { this._view = d.v; if (this._scene) this._scene.setMode(d.v); }
     else if (d.f) this._filter = d.f;
@@ -230,10 +256,12 @@ class HaHouseliveCard extends HTMLElement {
     try { this._sys = (await this._hass.callWS({ type: 'system_log/list' })).filter((x) => ['ERROR', 'CRITICAL'].includes(x.level)).slice(0, 5); this._queue(true); } catch (e) { this._sys = null; }
   }
 
+  _side() { return this.clientWidth > 900 ? 196 : 0; }
+
   _fit() {
     const narrow = this.clientWidth <= 900;
     this.style.height = narrow ? 'auto' : String(this._c.height || 'calc(100vh - var(--header-height, 56px))');
-    if (this._scene) this._scene.size(false);
+    if (this._scene) { this._scene.side = this._side(); this._scene.size(false); }
   }
 
   _queue(now) {
@@ -319,7 +347,8 @@ class HaHouseliveCard extends HTMLElement {
       const [x, y] = xy[i]; el.style.left = `${x}px`; el.style.top = `${y}px`;
       const b = el.querySelector('b'); if (!b) return; const w = b.offsetWidth / 2 + 3; let o = 52;
       for (let k = 0; k < 6 && boxes.some((q) => q[3] !== i && Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - (y - o)) < 28); k++) o += 29;
-      b.style.bottom = `${o}px`; boxes.push([x, y - o, w]);
+      const dx = Math.max(0, w + 5 - x) || Math.min(0, sc.w - w - 5 - x); // am Rand nicht abschneiden
+      b.style.transform = Math.abs(dx) < 2 * w ? `translateX(${dx}px)` : ''; b.style.bottom = `${o}px`; boxes.push([x + dx, y - o, w]);
     });
   }
 
