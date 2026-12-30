@@ -381,7 +381,9 @@ export function historyStrip(points, from, to, id, st, marker) {
 
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-// Kürzester Weg von einer Leitung über angeschlossene Stücke bis zum Schrank
+// Kürzester Weg von einer Leitung über angeschlossene Stücke bis zum Schrank.
+// hub.via = Arten, die durch dieses Gerät nur hindurchgehen; cables.links = [[Punkt, Punkt], …] verbindet zwei Leitungen, die sich
+// nicht berühren, aber eine sind (Ringe eines Heizkreises). Solche Leitungen gehören ganz zum Weg.
 export function cableRoute(cables, start) {
   const kind = start.kind;
   const all = cables.tubes.filter((t) => t.kind === kind);
@@ -393,16 +395,25 @@ export function cableRoute(cables, start) {
     const a = t.path[i - 1]; const l = near(a, q);
     return l > 0 && near(a, p) + near(p, q) - l < 0.02;
   });
+  // Gruppen, deren Leitungen untereinander verbunden sind, ohne sich zu berühren
+  const rings = (cables.links || []).map(([a, b]) => all.filter((t) => on(t, a) || on(t, b))).filter((g) => g.length > 1);
+  const through = cables.hubs.filter((h) => (h.via || []).includes(kind)).map((h) => all.filter((t) => inBox(t.path[0], h.box, 0.06) || inBox(t.path.at(-1), h.box, 0.06)));
+  const groups = new Map(all.map((t) => [t, new Set([...rings, ...through].filter((g) => g.includes(t)).flat())]));
+  const whole = (path) => {
+    const seen = new Set([start]);
+    for (const t of seen) for (const g of rings) if (g.includes(t)) g.forEach((q) => seen.add(q));
+    return [...new Set([...path, ...seen])];
+  };
   const len = (t) => t.path.slice(1).reduce((s, q, i) => s + near(q, t.path[i]), 0);
   const dist = new Map([[start, 0]]); const prev = new Map(); const done = new Set();
   for (;;) {
     let u = null; let best = Infinity;
     for (const [t, d] of dist) if (!done.has(t) && d < best) { best = d; u = t; }
-    if (!u) return { path: [start], target: null };
+    if (!u) return { path: whole([start]), target: null };
     done.add(u);
     const h = hub(u);
-    if (h) { const path = []; for (let t = u; t; t = prev.get(t)) path.push(t); return { path, target: h.name }; }
-    for (const t of all) if (!done.has(t) && (u.path.some((p) => on(t, p)) || t.path.some((p) => on(u, p)))) {
+    if (h) { const path = []; for (let t = u; t; t = prev.get(t)) path.push(t); return { path: whole(path), target: h.name }; }
+    for (const t of all) if (!done.has(t) && (groups.get(u).has(t) || u.path.some((p) => on(t, p)) || t.path.some((p) => on(u, p)))) {
       const d = best + len(t);
       if (d < (dist.get(t) ?? Infinity)) { dist.set(t, d); prev.set(t, u); }
     }
