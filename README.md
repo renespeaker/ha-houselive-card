@@ -15,7 +15,7 @@ Alle Bilder zeigen ein ausgedachtes Musterhaus.
 | **Fehler finden** | Geräte ohne Verbindung, schwache Batterien und gemeldete Probleme, jeweils am richtigen Platz mit Tipp, Leitung und Sicherung. Hat ein Ausfall eine gemeinsame Ursache, steht nur sie da. |
 | **Leitungen** | Schichten wie Strom und Netzwerk. Eine Leitung antippen zeigt den ganzen Weg bis zum Schrank, ein Schrank zeigt seine Belegung. |
 
-Das Haus lässt sich drehen, zoomen, aufklappen und durchschneiden. Gezeichnet wird nur, wenn sich etwas ändert.
+Das Haus lässt sich drehen, zoomen, verschieben, aufklappen und durchschneiden, am Wandpanel mit großen Knöpfen für den Finger (gedrückt halten geht auch), am Handy mit ein oder zwei Fingern. Gezeichnet wird nur, wenn sich etwas ändert.
 
 ![Rückblick](docs/vorschau-rueckblick.png)
 ![Fehler finden](docs/vorschau-fehler.png)

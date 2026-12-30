@@ -6,7 +6,9 @@ const bytes = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length)
 const CAP = 0x4d5b67;
 
 export class HouseScene {
-  constructor(box, house, { pixelRatio = 1.5, onCable, onDraw } = {}) {
+  constructor(box, house, { pixelRatio = 1.5, side = 0, points = [], onCable, onDraw } = {}) {
+    this.side = side; // freier Rand rechts für die Bedienknöpfe
+    this.points = points; // Pins, die im Bild sein sollen
     this.box = box; this.house = house; this.onCable = onCable; this.onDraw = onDraw;
     this.mode = 'open'; this.ghost = false; this.dim = false; this.cut = { open: 0.48, section: 0.46 }; this.lift = 0;
     this.c = [house.size[0] / 2, house.center[1]];
@@ -145,14 +147,15 @@ export class HouseScene {
     if (!this.w) return;
     const open = this.mode === 'open'; const F = this.house.floors; const [w, d] = this.house.size; const pts = [];
     F.forEach((f, i) => { const hi = open ? Math.min(f.clip[1], f.z + 0.25 + this.cut.open * 2.5) + 0.5 : f.clip[1] + (i === F.length - 1 ? 1.4 : 0); for (const x of [0, w]) for (const y of [0, d]) for (const z of [f.clip[0], hi]) pts.push(this.at(x, y, z, i)); });
+    if (open) this.points.forEach((m) => F[m.floor] && pts.push(this.at(m.pos[0], m.pos[1], F[m.floor].z + Number(m.z), m.floor)));
     const el = open ? 0.72 : 0.12; const az = open ? 0.2 : 0; const dir = new T.Vector3(-Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
     const mid = new T.Box3().setFromPoints(pts).getCenter(new T.Vector3()); const tgt = this.oc.target.copy(mid);
-    this.cam.clearViewOffset(); const top = 1 - 2 * 74 / this.h; const bot = -1 + 2 * 16 / this.h; const half = Math.tan(this.cam.fov * Math.PI / 360);
+    this.cam.clearViewOffset(); const top = 1 - 2 * 74 / this.h; const bot = -1 + 2 * 16 / this.h; const wide = 0.95 - this.side / this.w; const half = Math.tan(this.cam.fov * Math.PI / 360);
     let dist = 40;
     for (let k = 0; k < 8; k++) {
       this.cam.position.copy(tgt).addScaledVector(dir, dist); this.cam.lookAt(tgt); this.cam.updateMatrixWorld();
       const q = pts.map((p) => p.clone().project(this.cam)); const ys = q.map((p) => p.y); const lo = Math.min(...ys); const hi = Math.max(...ys);
-      const need = Math.max((hi - lo) / (top - bot), Math.max(...q.map((p) => Math.abs(p.x))) / 0.93);
+      const need = Math.max((hi - lo) / (top - bot), Math.max(...q.map((p) => Math.abs(p.x))) / wide);
       tgt.y += ((lo + hi) / 2 / need - (top + bot) / 2) * half * dist * need / Math.cos(el); dist *= need;
     }
     this.oc.maxDistance = Math.max(80, dist * 1.5); this.cam.position.copy(tgt).addScaledVector(dir, dist);
@@ -168,12 +171,26 @@ export class HouseScene {
   // Platz am unteren Rand (Pixel) für Leiste oder Kasten: Das Haus rückt darüber
   shift(px) { this.lift = px; }
 
+  // Bedienknöpfe: ein Schritt der Größe s (1 = eine Sekunde gedrückt halten). Schieben bewegt das Haus in Pfeilrichtung.
+  nav(what, s) {
+    const c = this.cam; const t = this.oc.target; const v = c.position.clone().sub(t); const d = v.length();
+    if (what === 'in' || what === 'out') v.setLength(Math.min(this.oc.maxDistance, Math.max(this.oc.minDistance, d * Math.exp(what === 'in' ? -s : s))));
+    else if (what === 'left' || what === 'right') v.applyAxisAngle(new T.Vector3(0, 1, 0), (what === 'left' ? 1 : -1) * s * 1.1);
+    else {
+      const [x, y] = { w: [-1, 0], e: [1, 0], n: [0, 1], s: [0, -1] }[what]; const q = d * s * 0.32; const b = this.house.size;
+      t.addScaledVector(new T.Vector3().setFromMatrixColumn(c.matrixWorld, 0), -x * q).addScaledVector(new T.Vector3().setFromMatrixColumn(c.matrixWorld, 1), -y * q);
+      const m = Math.max(...b) * 0.7; const top = this.level(this.floors.length - 1) + 8;
+      t.set(Math.min(m, Math.max(-m, t.x)), Math.min(top, Math.max(-2, t.y)), Math.min(m, Math.max(-m, t.z)));
+    }
+    c.position.copy(t).add(v); this.oc.update(); c.updateMatrixWorld(); this.draw();
+  }
+
   draw() {
     if (this._q || this._dead) return;
     this._q = requestAnimationFrame(() => {
       this._q = 0; if (this._dead || !this.w) return;
       const k = this.h / Math.max(1, this.h - this.lift);
-      if (this.lift) this.cam.setViewOffset(this.w, this.h, this.w * (1 - k) / 2, 0, this.w * k, this.h * k); else this.cam.clearViewOffset();
+      if (this.lift || this.side) this.cam.setViewOffset(this.w, this.h, this.w * (1 - k) / 2 + (this.side || 0) / 2, 0, this.w * k, this.h * k); else this.cam.clearViewOffset();
       this.r.render(this.s, this.cam); this.frames = (this.frames || 0) + 1; if (this.onDraw) this.onDraw();
     });
   }

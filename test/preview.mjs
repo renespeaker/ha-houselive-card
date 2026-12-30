@@ -54,6 +54,12 @@ const shot = (n) => p.screenshot({ path: `${out}/${n}.png` });
 assert.match(await q('.ttl'), /Bewegung: Flur/); assert.match(await q('aside'), /Spülmaschine/); assert.match(await q('.last'), /Stehlampe/); await shot('vorschau-live');
 // In Ruhe wird nicht gezeichnet
 const f0 = await p.evaluate(() => window.c._scene.frames); await p.waitForTimeout(1500); assert.equal(await p.evaluate(() => window.c._scene.frames), f0, 'zeichnet ohne Anlass');
+// Bedienknöpfe: Schritt beim Antippen, mehr beim Halten, zurück zur Ausgangsansicht, danach Ruhe
+const cam = () => p.evaluate(() => { const s = window.c._scene; const v = s.cam.position.clone().sub(s.oc.target); return { d: v.length(), a: Math.atan2(v.z, v.x), t: s.oc.target.toArray(), x: s.project(s.at(4, 5, 0, 0)) }; });
+const c0 = await cam(); await tap('[data-nav=in]'); await p.waitForTimeout(150); const c1 = await cam(); assert.ok(c1.d < c0.d * 0.9, 'Zoom'); await tap('[data-nav=left]'); await p.waitForTimeout(150); assert.ok(Math.abs((await cam()).a - c1.a) > 0.1, 'Drehen');
+const c2 = await cam(); await tap('[data-nav=e]'); await p.waitForTimeout(150); const c3 = await cam(); assert.ok(c3.x[0] > c2.x[0] + 20, 'nach rechts'); await tap('[data-nav=n]'); await p.waitForTimeout(150); assert.ok((await cam()).x[1] < c3.x[1] - 20, 'nach oben');
+const bb = await p.locator('ha-houselive-card [data-nav=out]').boundingBox(); await p.mouse.move(bb.x + 20, bb.y + 20); await p.mouse.down(); const h0 = await cam(); await p.waitForTimeout(700); await p.mouse.up(); await p.waitForTimeout(100); const h1 = await cam(); assert.ok(h1.d > h0.d * 1.25, 'Halten'); await p.waitForTimeout(400); assert.equal((await cam()).d, h1.d, 'bleibt nach dem Loslassen stehen');
+await tap('[data-nav=home]'); assert.ok(Math.abs((await cam()).d - c0.d) < 0.01); assert.equal(await p.evaluate(() => window.c._nv), null);
 // Neuer Eintrag kommt live an
 await p.evaluate(() => window.fake.push({ when: Date.now() / 1000, entity_id: 'light.kind', state: 'on' })); await p.waitForTimeout(1000); assert.match(await q('.last'), /Licht Kind A: Licht an/);
 // Verlauf
