@@ -17,7 +17,7 @@ Alle Bilder zeigen ein ausgedachtes Musterhaus.
 
 Karte und Haus folgen dem hellen oder dunklen Modus von Home Assistant ([so sieht es hell aus](docs/vorschau-hell.png)).
 
-Das Haus lässt sich drehen, zoomen, verschieben, aufklappen und durchschneiden, am Wandpanel mit großen Knöpfen für den Finger (gedrückt halten geht auch), am Handy mit ein oder zwei Fingern. Gezeichnet wird nur, wenn sich etwas ändert.
+Das Haus lässt sich drehen, zoomen, verschieben, aufklappen und durchschneiden, am Wandpanel mit großen Knöpfen für den Finger (antippen für einen kleinen Schritt, gedrückt halten für mehr), am Handy mit ein oder zwei Fingern. Gezeichnet wird nur, wenn sich etwas ändert.
 
 ![Rückblick](docs/vorschau-rueckblick.png)
 ![Fehler finden](docs/vorschau-fehler.png)

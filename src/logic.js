@@ -425,3 +425,27 @@ export function parseHouse(text) {
 export const packHouse = (house) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120"><rect width="240" height="120" rx="12" fill="#182028"/><path d="M40 30 14 54h8v34h13V66h10v22h13V54h8z" fill="#E8EEF2"/><text x="82" y="58" fill="#E8EEF2" font-family="sans-serif" font-size="16" font-weight="700">Hausmodell</text><text x="82" y="78" fill="#9AA8B4" font-family="sans-serif" font-size="11">für ha-houselive-card</text><metadata id="haus">${JSON.stringify(house).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')}</metadata></svg>\n`;
 
 export const isDark = (theme, themes, before = false) => (theme === 'light' || theme === 'dark' ? theme === 'dark' : themes && typeof themes.darkMode === 'boolean' ? themes.darkMode : Boolean(before));
+
+// Bedienknöpfe: Weg nach t Millisekunden. Antippen ist ein kleiner fester Schritt, egal wie schnell das Gerät zeichnet;
+// beim Halten geht es nach kurzer Pause langsam weiter und wird bis zum Doppelten bis Dreifachen schneller.
+export const NAV_TAP = 160;
+export function navAmount(t) {
+  const h = Math.max(0, t - 350) / 1000; const r = 1.5; const [a, b] = [0.2, 0.6];
+  return 0.1 * Math.min(1, t / NAV_TAP) + (h < r ? a * h + (b - a) * h * h / (2 * r) : (a + b) / 2 * r + b * (h - r));
+}
+
+// Platz für ein Schild (halbe Breite w) an der Nadel mit Fußpunkt x, y: möglichst dicht am Symbol, damit klar ist, wohin es gehört.
+// taken = belegte Flächen [Mitte x, Mitte y, halbe Breite, halbe Höhe, Gewicht]; Gewicht 1 = nicht verdecken, kleiner = nur ungern.
+// Liefert [Versatz x, Abstand der Unterkante vom Fußpunkt].
+export function labelSpot(x, y, w, taken, [left, right]) {
+  const c = [[0, 52, 0], [w - 18, 52, 12], [18 - w, 52, 12], [w + 22, 17, 14], [-w - 22, 17, 14], [w + 14, 37, 16], [-w - 14, 37, 16], [w + 14, -3, 18], [-w - 14, -3, 18]];
+  for (let k = 1; k < 7; k++) c.push([0, 52 + 28 * k, 45 * k]);
+  let best = null;
+  for (const [dx0, o, base] of c) {
+    const dx = dx0 || Math.max(0, left + w - x) || Math.min(0, right - w - x); const cx = x + dx; const cy = y - o - 13;
+    let cost = base + (dx0 && (cx - w < left || cx + w > right) ? 1000 : 0);
+    for (const [tx, ty, tw, th, g] of taken) if (Math.abs(tx - cx) < tw + w && Math.abs(ty - cy) < th + 13) cost += g < 1 ? 20 * g : 1000;
+    if (!best || cost < best[2]) best = [dx, o, cost];
+  }
+  return best.slice(0, 2);
+}

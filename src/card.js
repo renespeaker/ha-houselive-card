@@ -1,8 +1,8 @@
 import { HouseScene } from './scene.js';
 import { ICONS } from './icons.js';
-import { esc, clock, ago, normalizeConfig, placer, liveItems, markerLive, findFaults, activityRow, mergeRows, visibleRows, activeAt, matches, historyStrip, cableRoute, findCable, parseHouse, isDark, stateText } from './logic.js';
+import { NAV_TAP, navAmount, labelSpot, esc, clock, ago, normalizeConfig, placer, liveItems, markerLive, findFaults, activityRow, mergeRows, visibleRows, activeAt, matches, historyStrip, cableRoute, findCable, parseHouse, isDark, stateText } from './logic.js';
 
-const VERSION = '0.1.3';
+const VERSION = '0.1.4';
 const COL = { light: '#FFD43B', motion: '#FF9F5A', ring: '#B49CFF', open: '#FF6B6B', bad: '#FF6B6B', warn: '#F2B544', good: '#5FD4B1', off: '#6B7682' };
 const COL_HELL = { light: '#E0A800', motion: '#E9813A', ring: '#8F63E8', open: '#E05252', bad: '#E05252', warn: '#DB9A0B', good: '#2BAE88', off: '#7C8792' };
 // Leitungsfarben auf hellem Grund kräftiger
@@ -189,13 +189,16 @@ class HaHouseliveCard extends HTMLElement {
   _placer() { return this._place || (this._place = placer(this._c, this._house, this._hass)); }
 
   _navStart(b) {
-    if (this._nv) { cancelAnimationFrame(this._nv.f); this._nv.b.classList.remove('on'); }
-    const what = b.dataset.nav; const nv = { b, t0: performance.now(), last: performance.now(), held: true }; this._nv = nv; b.classList.add('on');
+    const o = this._nv;
+    if (o) { cancelAnimationFrame(o.f); o.b.classList.remove('on'); if (o.t < NAV_TAP && this._scene) this._scene.nav(o.what, navAmount(NAV_TAP) - navAmount(o.t)); }
+    const what = b.dataset.nav; const nv = { b, what, t: 0, last: performance.now(), held: true }; this._nv = nv; b.classList.add('on');
     if (what === 'home') { if (this._scene) this._scene.home(); setTimeout(() => b.classList.remove('on'), 200); this._nv = null; return; }
-    const step = (t) => {
+    const step = (now) => {
       if (this._nv !== nv || !this._scene) return;
-      const dt = Math.min(0.05, Math.max(0, (t - nv.last) / 1000)); nv.last = Math.max(t, nv.last); this._scene.nav(what, dt);
-      if (nv.held || t - nv.t0 < 260) nv.f = requestAnimationFrame(step); else { b.classList.remove('on'); this._nv = null; }
+      // Losgelassen: nur noch den angefangenen Schritt zu Ende führen
+      const t = Math.min(nv.t + Math.min(100, Math.max(0, now - nv.last)), nv.held ? Infinity : Math.max(nv.t, NAV_TAP)); nv.last = Math.max(now, nv.last);
+      if (t > nv.t) this._scene.nav(what, navAmount(t) - navAmount(nv.t)); nv.t = t;
+      if (nv.held || t < NAV_TAP) nv.f = requestAnimationFrame(step); else { b.classList.remove('on'); this._nv = null; }
     };
     nv.f = requestAnimationFrame(step);
   }
@@ -345,15 +348,16 @@ class HaHouseliveCard extends HTMLElement {
     const F = this._house.floors;
     const xy = this._pinData.map(({ m }) => sc.project(sc.at(m.pos[0], m.pos[1], m.abs ? m.z : F[m.floor].z + Number(m.z), m.floor)));
     // Beschriftungen weichen einander und den Symbolen aktiver Pins aus
-    const boxes = xy.map(([x, y], i) => [x, y - 38, this._pinData[i].on ? 17 : -999, i]);
-    this.$.pins.querySelectorAll('.fl').forEach((el, i) => { const [x, y] = sc.project(sc.at(0, this._house.size[1] * 0.7, F[i].z + (i ? 0.35 : 0.55), i)); el.style.left = `${x}px`; el.style.top = `${y}px`; boxes.push([x, y, el.offsetWidth / 2, -1]); });
+    const boxes = xy.map(([x, y], i) => [x, y - 30, 18, 18, this._pinData[i].on ? 1 : 0.4]);
+    this.$.pins.querySelectorAll('.fl').forEach((el, i) => { const [x, y] = sc.project(sc.at(0, this._house.size[1] * 0.7, F[i].z + (i ? 0.35 : 0.55), i)); el.style.left = `${x}px`; el.style.top = `${y}px`; boxes.push([x, y, el.offsetWidth / 2, 12, 1]); });
+    const edge = [5, sc.w - 5 - this._side()];
     this.$.pins.querySelectorAll('.pin').forEach((el, i) => {
       const { m } = this._pinData[i] || {}; if (!m) return;
       const [x, y] = xy[i]; el.style.left = `${x}px`; el.style.top = `${y}px`;
-      const b = el.querySelector('b'); if (!b) return; const w = b.offsetWidth / 2 + 3; let o = 52;
-      for (let k = 0; k < 6 && boxes.some((q) => q[3] !== i && Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - (y - o)) < 28); k++) o += 29;
-      const dx = Math.max(0, w + 5 - x) || Math.min(0, sc.w - w - 5 - x); // am Rand nicht abschneiden
-      b.style.transform = Math.abs(dx) < 2 * w ? `translateX(${dx}px)` : ''; b.style.bottom = `${o}px`; boxes.push([x + dx, y - o, w]);
+      const b = el.querySelector('b'); if (!b) return; const w = b.offsetWidth / 2 + 3; const out = x > edge[1] || x < edge[0];
+      const [dx, o] = labelSpot(x, y, w, boxes.filter((_, k) => k !== i), out ? [5, sc.w - 5] : edge);
+      const far = Math.abs(dx) > 2 * w + 40; // Nadel außerhalb des Bildes: Schild nicht am Rand festhalten
+      b.style.transform = far ? '' : `translateX(${dx}px)`; b.style.bottom = `${o}px`; boxes.push([x + (far ? 0 : dx), y - o - 13, w, 13, 1]);
     });
   }
 
