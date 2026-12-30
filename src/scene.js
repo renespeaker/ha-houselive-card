@@ -173,7 +173,7 @@ export class HouseScene {
   // Platz am unteren Rand (Pixel) für Leiste oder Kasten: Das Haus rückt darüber
   shift(px) { this.lift = px; }
 
-  // Bedienknöpfe: ein Schritt der Größe s (1 = eine Sekunde gedrückt halten). Schieben bewegt das Haus in Pfeilrichtung.
+  // Bedienknöpfe: ein Schritt der Größe s (antippen = 0,1; siehe navAmount). Schieben bewegt das Haus in Pfeilrichtung.
   nav(what, s) {
     const c = this.cam; const t = this.oc.target; const v = c.position.clone().sub(t); const d = v.length();
     if (what === 'in' || what === 'out') v.setLength(Math.min(this.oc.maxDistance, Math.max(this.oc.minDistance, d * Math.exp(what === 'in' ? -s : s))));

@@ -136,3 +136,9 @@ test('Leitungen: Weg bis zum Schrank, „Dose 1“ ist nicht „Dose 10“', () 
 });
 
 test('Texte sind geschützt', () => assert.equal(L.esc('<img src=x onerror="a">'), '&lt;img src=x onerror=&quot;a&quot;&gt;'));
+
+test('Bedienknöpfe: kleiner Schritt beim Antippen, beim Halten erst langsam', () => {
+  assert.ok(Math.abs(L.navAmount(L.NAV_TAP) - 0.1) < 1e-9); assert.equal(L.navAmount(L.NAV_TAP), L.navAmount(350));
+  const v = (t) => (L.navAmount(t + 10) - L.navAmount(t)) * 100;
+  assert.ok(v(400) < 0.25 && v(1200) > v(400) && Math.abs(v(3000) - 0.6) < 1e-6);
+});

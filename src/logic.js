@@ -425,3 +425,11 @@ export function parseHouse(text) {
 export const packHouse = (house) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120"><rect width="240" height="120" rx="12" fill="#182028"/><path d="M40 30 14 54h8v34h13V66h10v22h13V54h8z" fill="#E8EEF2"/><text x="82" y="58" fill="#E8EEF2" font-family="sans-serif" font-size="16" font-weight="700">Hausmodell</text><text x="82" y="78" fill="#9AA8B4" font-family="sans-serif" font-size="11">für ha-houselive-card</text><metadata id="haus">${JSON.stringify(house).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')}</metadata></svg>\n`;
 
 export const isDark = (theme, themes, before = false) => (theme === 'light' || theme === 'dark' ? theme === 'dark' : themes && typeof themes.darkMode === 'boolean' ? themes.darkMode : Boolean(before));
+
+// Bedienknöpfe: Weg nach t Millisekunden. Antippen ist ein kleiner fester Schritt, egal wie schnell das Gerät zeichnet;
+// beim Halten geht es nach kurzer Pause langsam weiter und wird bis zum Doppelten bis Dreifachen schneller.
+export const NAV_TAP = 160;
+export function navAmount(t) {
+  const h = Math.max(0, t - 350) / 1000; const r = 1.5; const [a, b] = [0.2, 0.6];
+  return 0.1 * Math.min(1, t / NAV_TAP) + (h < r ? a * h + (b - a) * h * h / (2 * r) : (a + b) / 2 * r + b * (h - r));
+}
