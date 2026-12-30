@@ -2,8 +2,11 @@ import { HouseScene } from './scene.js';
 import { ICONS } from './icons.js';
 import { esc, clock, ago, normalizeConfig, placer, liveItems, markerLive, findFaults, activityRow, mergeRows, visibleRows, activeAt, matches, historyStrip, cableRoute, findCable, parseHouse, isDark, stateText } from './logic.js';
 
-const VERSION = '0.1.2';
+const VERSION = '0.1.3';
 const COL = { light: '#FFD43B', motion: '#FF9F5A', ring: '#B49CFF', open: '#FF6B6B', bad: '#FF6B6B', warn: '#F2B544', good: '#5FD4B1', off: '#6B7682' };
+const COL_HELL = { light: '#E0A800', motion: '#E9813A', ring: '#8F63E8', open: '#E05252', bad: '#E05252', warn: '#DB9A0B', good: '#2BAE88', off: '#7C8792' };
+// Leitungsfarben auf hellem Grund kräftiger
+const deep = (hex) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.72).toString(16).padStart(2, '0')).join('')}`;
 const MODES = { live: 'Haus live', aktiv: 'Aktivität', fehler: 'Fehler finden', leitungen: 'Leitungen' };
 const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${ICONS[n] || ICONS.dot}"/></svg>`;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -14,10 +17,10 @@ const turn = '<path d="M5 12a7 7 0 1 0 2.300-5.200M7 3v4.200h4.200"/>';
 const PAD = [['left', 'Nach links drehen', turn], ['n', 'Nach oben schieben', arrow(0)], ['right', 'Nach rechts drehen', `<g transform="matrix(-1 0 0 1 24 0)">${turn}</g>`], ['w', 'Nach links schieben', arrow(-90)], ['home', 'Ganzes Haus zeigen', '<path d="M4 11.500 12 5l8 6.500M6.500 10v9h11v-9"/>'], ['e', 'Nach rechts schieben', arrow(90)], ['out', 'Verkleinern', '<path d="M5 12h14"/>'], ['s', 'Nach unten schieben', arrow(180)], ['in', 'Vergrößern', '<path d="M5 12h14M12 5v14"/>']];
 const iconOf = (m, tone) => (m && m.icon && ICONS[m.icon] ? m.icon : KIND_ICON[tone] || 'dot');
 
-const DARK = '--bg:#0F1418;--card:#182028;--inner:#1F2933;--line:#26313B;--text:#E8EEF2;--muted:#9AA8B4;--border:#33414D;--good:#5FD4B1;--warn:#F2B544;--bad:#FF6B6B;--motion:#FF9F5A;--ring:#B49CFF;--light:#FFD43B;--off:#6B7682;color-scheme:dark';
+const DARK = '--bg:#0F1418;--card:#182028;--inner:#1F2933;--line:#26313B;--text:#E8EEF2;--muted:#9AA8B4;--border:#33414D;--good:#5FD4B1;--warn:#F2B544;--bad:#FF6B6B;--motion:#FF9F5A;--ring:#B49CFF;--light:#FFD43B;--off:#6B7682;--stage:radial-gradient(circle at 50% 45%,#1d2831,#0b0f12);--ov:#0f1418e0;--halo:#000;color-scheme:dark';
 const STYLE = `
 :host{display:block;container-type:inline-size;font-family:Inter,Roboto,system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:16px;line-height:1.35;
---bg:#F2F4F6;--card:#FFFFFF;--inner:#EEF1F4;--line:#D9DFE5;--text:#16202A;--muted:#55626E;--border:#B5C0CA;--good:#1E9E7A;--warn:#C98A00;--bad:#D64545;--motion:#E07B39;--ring:#7C4DDB;--light:#E0A800;--off:#9AA3AD}
+--bg:#F2F4F6;--card:#FFFFFF;--inner:#EEF1F4;--line:#D9DFE5;--text:#16202A;--muted:#55626E;--border:#B5C0CA;--good:#1E9E7A;--warn:#C98A00;--bad:#D64545;--motion:#E07B39;--ring:#7C4DDB;--light:#E0A800;--off:#7C8792;--stage:radial-gradient(circle at 50% 45%,#FBFCFD,#CFD7DE);--ov:#ffffffe6;--halo:#fff}
 :host([data-theme=dark]){${DARK}}
 *{box-sizing:border-box}h2,p{margin:0}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent;padding:0}
@@ -37,25 +40,25 @@ table{border-collapse:collapse;width:100%;margin-bottom:12px;font-size:14px}th{t
 aside .btn.q{background:var(--inner);color:var(--text)}.wide{width:100%;text-align:center}
 .chips{display:flex;gap:6px;margin-bottom:12px}.chips button{flex:1;text-align:center;min-height:42px;border-radius:9px;background:var(--inner);font-size:14px;font-weight:600}.chips [aria-pressed=true]{background:var(--text);color:var(--card)}
 .chain{border-left:3px solid var(--c);margin:2px 0 12px 5px;padding-left:14px;font-size:14px}.chain p{margin:6px 0}
-.stage{${DARK};position:relative;border-radius:12px;overflow:hidden;background:radial-gradient(circle at 50% 45%,#1d2831,#0b0f12);min-width:0;min-height:0}
+.stage{position:relative;border-radius:12px;overflow:hidden;background:var(--stage);min-width:0;min-height:0}
 canvas{display:block;touch-action:none}.pins{position:absolute;inset:0;pointer-events:none;overflow:hidden;color:var(--text)}
-.fl{position:absolute;transform:translate(-50%,-50%);font-weight:700;font-size:15px;white-space:nowrap;text-shadow:0 1px 4px #000,0 0 2px #000}
+.fl{position:absolute;transform:translate(-50%,-50%);font-weight:700;font-size:15px;white-space:nowrap;text-shadow:0 1px 4px var(--halo),0 0 2px var(--halo),0 0 2px var(--halo)}
 .pin{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:auto}.pin.on{z-index:1}
 .pin i{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--inner);border:2px solid var(--off)}.pin svg{width:20px;fill:var(--off)}
 .pin:after{content:"";width:2px;height:12px;background:var(--off)}.pin.on i{background:var(--c);border-color:var(--c)}.pin.on svg{fill:#10161b}.pin.on:after{background:var(--c)}
 .pin.miss i{border-style:dashed}.pin.miss.on i{background:var(--inner)}.pin.miss.on svg{fill:var(--c)}
-.pin b{position:absolute;bottom:52px;background:#0f1418ee;border:1px solid var(--border);border-radius:8px;padding:3px 8px;font-size:13px;font-weight:600;white-space:nowrap}
-.sw{position:absolute;left:14px;top:14px;display:flex;gap:4px;background:#0f1418cc;color:var(--text);border-radius:12px;padding:5px}.sw button{padding:0 14px;min-height:42px;border-radius:8px;font-weight:600;font-size:15px}.sw [aria-pressed=true]{background:var(--text);color:#10161b}
-.cut{position:absolute;right:14px;top:14px;background:#0f1418cc;color:var(--muted);border-radius:12px;padding:0 14px;min-height:52px;display:flex;gap:12px;align-items:center;font-size:14px}
+.pin b{position:absolute;bottom:52px;background:var(--ov);border:1px solid var(--border);border-radius:8px;padding:3px 8px;font-size:13px;font-weight:600;white-space:nowrap}
+.sw{position:absolute;left:14px;top:14px;display:flex;gap:4px;background:var(--ov);color:var(--text);border-radius:12px;padding:5px}.sw button{padding:0 14px;min-height:42px;border-radius:8px;font-weight:600;font-size:15px}.sw [aria-pressed=true]{background:var(--text);color:var(--card)}
+.cut{position:absolute;right:14px;top:14px;background:var(--ov);color:var(--muted);border-radius:12px;padding:0 14px;min-height:52px;display:flex;gap:12px;align-items:center;font-size:14px}
 input[type=range]{accent-color:var(--text);width:170px;height:32px;margin:0}
-.pad{position:absolute;right:14px;top:50%;transform:translateY(-50%);display:grid;grid-template-columns:repeat(3,56px);grid-auto-rows:56px;gap:4px;padding:5px;background:#0f1418cc;color:var(--text);border-radius:16px;touch-action:none;user-select:none;-webkit-user-select:none}
-.pad button{border-radius:12px;display:grid;place-items:center;touch-action:none}.pad button.on{background:var(--text);color:#10161b}.pad [data-nav=in],.pad [data-nav=out]{background:var(--inner)}.pad [data-nav].on{background:var(--text)}
+.pad{position:absolute;right:14px;top:50%;transform:translateY(-50%);display:grid;grid-template-columns:repeat(3,56px);grid-auto-rows:56px;gap:4px;padding:5px;background:var(--ov);color:var(--text);border-radius:16px;touch-action:none;user-select:none;-webkit-user-select:none}
+.pad button{border-radius:12px;display:grid;place-items:center;touch-action:none}.pad button.on{background:var(--text);color:var(--card)}.pad [data-nav=in],.pad [data-nav=out]{background:var(--inner)}.pad [data-nav].on{background:var(--text)}
 .pad svg{width:28px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.bar,.info{position:absolute;left:14px;right:14px;bottom:14px;background:#0f1418ee;color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px 16px}
+.bar,.info{position:absolute;left:14px;right:14px;bottom:14px;background:var(--ov);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px 16px}
 .bar{display:flex;gap:16px;align-items:center}.bar .w{flex:1;min-width:0}.bar input{width:100%;display:block}.clk{font-size:26px;font-weight:800;min-width:78px;font-variant-numeric:tabular-nums}.clk.live{color:var(--good)}
 .tk{position:relative;height:14px}.tk i{position:absolute;width:3px;height:12px;border-radius:2px;background:var(--c);transform:translateX(-1px)}
 .ax{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
-.btn{background:var(--text);color:#10161b;border-radius:10px;min-height:44px;padding:0 16px;font-weight:700;font-size:15px;white-space:nowrap}.btn.q{background:var(--inner);color:var(--text)}
+.btn{background:var(--text);color:var(--card);border-radius:10px;min-height:44px;padding:0 16px;font-weight:700;font-size:15px;white-space:nowrap}.btn.q{background:var(--inner);color:var(--text)}
 .info .top{display:flex;gap:10px;align-items:center;margin-bottom:8px}.info .top div{flex:1;min-width:0}.info b{font-size:16px}.info small{display:block;color:var(--muted);font-size:13px}
 .strip{height:34px;width:100%;display:block;border-radius:6px;background:var(--inner)}
 .info.up{bottom:104px}
@@ -275,7 +278,7 @@ class HaHouseliveCard extends HTMLElement {
   _render() {
     if (!this._on || document.hidden) return;
     const h = this._hass; const e = this.$; const now = Date.now();
-    this._dark = isDark(this._c.theme, h.themes, this._dark); this.setAttribute('data-theme', this._dark ? 'dark' : 'light');
+    this._dark = isDark(this._c.theme, h.themes, this._dark); this.setAttribute('data-theme', this._dark ? 'dark' : 'light'); this._pal = this._dark ? COL : COL_HELL;
     if (!this._house) { e.ttl.textContent = this._c.title; this._nav([], []); return; }
     const place = this._placer(); const mode = this._mode; const sc = this._scene;
     const items = liveItems(this._c, h, place, now);
@@ -302,13 +305,13 @@ class HaHouseliveCard extends HTMLElement {
         gl(open.room, open.marker, open.tone, 0.45);
         (open.also || []).forEach((m) => { gl(null, m, 'warn', 0.4); pins.push({ m, icon: iconOf(m, 'warn'), text: m.name, tone: 'warn', on: true, miss: true, id: m.entity }); });
         const t = open.marker && open.marker.cable && findCable(this._house.cables, open.marker.cable);
-        if (t) cableRoute(this._house.cables, t).path.forEach((p) => cables.push([p, COL[open.tone], 0.055, 1]));
+        if (t) cableRoute(this._house.cables, t).path.forEach((p) => cables.push([p, this._pal[open.tone], 0.055, 1]));
       }
     } else {
       const k = this._house.cables.kinds; this._sideCables(k);
       const route = this._cable ? cableRoute(this._house.cables, this._cable) : { path: [] }; this._route = route;
-      for (const t of this._house.cables.tubes) if (this._layers[t.kind] && k[t.kind]) { const on = route.path.includes(t); cables.push([t, on ? '#ffffff' : k[t.kind].color, on ? 0.055 : k[t.kind].r || 0.028, this._cable && !on ? 0.45 : 1]); }
-      this._house.cables.hubs.filter((x) => x.pin).forEach((x) => { const kk = x.kinds.find((q) => k[q]); if (kk && this._layers[kk]) pins.push({ m: { pos: x.pin, z: x.pin[2], floor: x.floor || 0, abs: true }, hub: x.list ? x.name : '', icon: x.icon || 'plug', text: x.label || x.name, tone: 'off', color: k[kk].color, on: true }); });
+      for (const t of this._house.cables.tubes) if (this._layers[t.kind] && k[t.kind]) { const on = route.path.includes(t); cables.push([t, on ? (this._dark ? '#ffffff' : '#10161b') : this._wire(k[t.kind].color), on ? 0.055 : k[t.kind].r || 0.028, this._cable && !on ? (this._dark ? 0.45 : 0.6) : 1]); }
+      this._house.cables.hubs.filter((x) => x.pin).forEach((x) => { const kk = x.kinds.find((q) => k[q]); if (kk && this._layers[kk]) pins.push({ m: { pos: x.pin, z: x.pin[2], floor: x.floor || 0, abs: true }, hub: x.list ? x.name : '', icon: x.icon || 'plug', text: x.label || x.name, tone: 'off', color: this._wire(k[kk].color), on: true }); });
     }
     if (this._flash && (mode === 'live' || mode === 'aktiv') && this._at === null) { gl(this._flash.room, this._flash.marker, this._flash.tone === 'off' ? 'good' : this._flash.tone, 0.7); }
     if (this._sel && mode !== 'leitungen') { const p = place(this._sel.id); if (p.room || p.marker) glow.push([p.room, p.marker, '#FFFFFF', 0.28]); }
@@ -317,7 +320,7 @@ class HaHouseliveCard extends HTMLElement {
     e.cutl.textContent = this._view === 'open' ? 'Wände schneiden' : 'Schnitt durchs Haus';
     if (sc) {
       e.cut.value = String(Math.round(sc.cut[this._view] * 100));
-      const sig = JSON.stringify([mode, this._view, sc.cut, this._layers, this._cable && this._cable.name, glow.map(([r, m, c, o]) => [r && r.name, m && (m.entity || m.name), c, o]), mode === 'fehler' ? cables.length + (this._fk || '') : 0]);
+      sc.setDark(this._dark); const sig = JSON.stringify([this._dark, mode, this._view, sc.cut, this._layers, this._cable && this._cable.name, glow.map(([r, m, c, o]) => [r && r.name, m && (m.entity || m.name), c, o]), mode === 'fehler' ? cables.length + (this._fk || '') : 0]);
       if (sig !== this._sig.scene) {
         this._sig.scene = sig; sc.look({ ghost: mode === 'fehler' || mode === 'leitungen', dim: mode === 'aktiv' }); sc.shift({ aktiv: 104, leitungen: 84 }[mode] || 0);
         sc.clear(); sc.guides();
@@ -327,11 +330,13 @@ class HaHouseliveCard extends HTMLElement {
       }
       this._pinData = pins.filter((p) => p.m && sc.visible(p.m) && (this._view === 'open' || p.on));
       const fl = this._view === 'open' ? this._house.floors.map((f) => `<div class="fl">${esc(f.name)}</div>`).join('') : '';
-      const html = fl + this._pinData.map((p) => `<button class="pin${p.on ? ' on' : ''}${p.miss ? ' miss' : ''}${this._sel && p.id && this._sel.id === p.id ? ' pick' : ''}" style="--c:${p.color || COL[p.tone]}" ${p.hub ? `data-hub="${esc(p.hub)}"` : p.fk ? `data-fk="${esc(p.fk)}"` : p.id ? `data-id="${esc(p.id)}"` : 'tabindex="-1"'} aria-label="${esc(p.text || p.m.name || '')}">${p.text ? `<b>${esc(p.text)}</b>` : ''}<i>${svg(p.icon)}</i></button>`).join('');
+      const html = fl + this._pinData.map((p) => `<button class="pin${p.on ? ' on' : ''}${p.miss ? ' miss' : ''}${this._sel && p.id && this._sel.id === p.id ? ' pick' : ''}" style="--c:${p.color || this._pal[p.tone]}" ${p.hub ? `data-hub="${esc(p.hub)}"` : p.fk ? `data-fk="${esc(p.fk)}"` : p.id ? `data-id="${esc(p.id)}"` : 'tabindex="-1"'} aria-label="${esc(p.text || p.m.name || '')}">${p.text ? `<b>${esc(p.text)}</b>` : ''}<i>${svg(p.icon)}</i></button>`).join('');
       if (this._put('pins', e.pins, html)) this._pos();
     }
     this._bar(now); this._info();
   }
+
+  _wire(hex) { return this._dark || !/^#[0-9a-f]{6}$/i.test(hex) ? hex : deep(hex); }
 
   _mid(r) { return r ? { pos: [(r.rect[0] + r.rect[2]) / 2, (r.rect[1] + r.rect[3]) / 2], z: 0.9, floor: r.floor } : null; }
 
@@ -367,7 +372,7 @@ class HaHouseliveCard extends HTMLElement {
     const s = []; if (li.length && c !== 'light') s.push(plural(li.length, 'Licht an', 'Lichter an')); if (run.length) s.push(`${run.map((r) => r.name).join(', ')} läuft`); if (ic === 'alert' && !alarm) s.push(faults.map((f) => f.name).join(', ')); else if (faults.length) s.push(plural(faults.length, calm ? 'Hinweis' : 'Stelle meldet sich', calm ? 'Hinweise' : 'Stellen melden sich'));
     e.badge.style.setProperty('--c', `var(--${c})`); this._put('badge', e.badge, svg(ic)); e.ttl.textContent = t; e.sub.textContent = s.join(' · ') || 'Keine Fehler, nichts offen';
     const l = visibleRows(this._rows, { filter: 'haus', limit: 1 })[0]; e.last.hidden = !l;
-    if (l) this._put('last', e.last, `<i class="d" style="--c:${COL[l.tone]}"></i><div><b>${esc(l.name)}: ${esc(l.text)}</b><span>zuletzt, ${esc(ago(l.at, now))}</span></div>`);
+    if (l) this._put('last', e.last, `<i class="d" style="--c:${this._pal[l.tone]}"></i><div><b>${esc(l.name)}: ${esc(l.text)}</b><span>zuletzt, ${esc(ago(l.at, now))}</span></div>`);
   }
 
   _nav(items, faults) {
@@ -409,7 +414,7 @@ class HaHouseliveCard extends HTMLElement {
       this._put('side', this.$.side, `<h2>${esc(hub.label || hub.name)}</h2><p class="s">${esc(hub.list_title || 'Belegung')}</p><table>${hub.list.map(([n, t]) => `<tr><th>${esc(n)}</th><td>${esc(t)}</td></tr>`).join('')}</table>${hub.note ? `<p class="note">${esc(hub.note)}</p>` : ''}<button class="btn q wide" data-hub="${esc(hub.name)}">Zurück zu den Schichten</button>`);
       return;
     }
-    this._put('side', this.$.side, `<h2>Schichten</h2><p class="s">Antippen schaltet ein und aus</p>${Object.entries(k).map(([id, v]) => this._row({ color: v.color, title: v.name, sub: v.sub || '', data: `data-l="${esc(id)}" aria-pressed="${this._layers[id]}"`, cls: this._layers[id] ? '' : 'offl' })).join('') || '<p class="note">Das Modell enthält keine Leitungen.</p>'}<p class="note">Leitung im Haus antippen: Der ganze Weg wird weiß.${this._house.cables.hubs.some((x) => x.list) ? ' Ein Schrank zeigt seine Belegung.' : ''}</p>${this._house.cables.note ? `<p class="note">${esc(this._house.cables.note)}</p>` : ''}`);
+    this._put('side', this.$.side, `<h2>Schichten</h2><p class="s">Antippen schaltet ein und aus</p>${Object.entries(k).map(([id, v]) => this._row({ color: this._wire(v.color), title: v.name, sub: v.sub || '', data: `data-l="${esc(id)}" aria-pressed="${this._layers[id]}"`, cls: this._layers[id] ? '' : 'offl' })).join('') || '<p class="note">Das Modell enthält keine Leitungen.</p>'}<p class="note">Leitung im Haus antippen: Der ganze Weg wird hervorgehoben.${this._house.cables.hubs.some((x) => x.list) ? ' Ein Schrank zeigt seine Belegung.' : ''}</p>${this._house.cables.note ? `<p class="note">${esc(this._house.cables.note)}</p>` : ''}`);
   }
 
   _bar(now) {
@@ -421,7 +426,7 @@ class HaHouseliveCard extends HTMLElement {
     if (this._sig.tk !== key) {
       this._sig.tk = key; const slot = new Map();
       for (const r of this._rows) if (r.placed && !r.calm && !r.minor && !r.settle && r.tone !== 'off') slot.set(Math.round((r.at - from) / span * 240), r.tone);
-      e.tk.innerHTML = [...slot].map(([x, tn]) => `<i style="--c:${COL[tn]};left:${(x / 2.4).toFixed(1)}%"></i>`).join('');
+      e.tk.innerHTML = [...slot].map(([x, tn]) => `<i style="--c:${this._pal[tn]};left:${(x / 2.4).toFixed(1)}%"></i>`).join('');
       e.ax.innerHTML = [0, 1, 2, 3, 4].map((i) => `<span>${i === 4 ? 'jetzt' : clock(from + span * i / 4)}</span>`).join('');
     }
   }
@@ -433,8 +438,8 @@ class HaHouseliveCard extends HTMLElement {
     } else if (this._sel) {
       const { id, strip } = this._sel; const st = this._hass.states[id]; const p = this._placer()(id); const now = Date.now(); let g = '<small>Verlauf wird geladen …</small>';
       if (strip && strip.type === 'none') g = '<small>Für dieses Gerät gibt es keinen Verlauf.</small>';
-      if (strip && strip.type === 'bars') g = `<svg class="strip" viewBox="0 0 1000 34" preserveAspectRatio="none">${strip.bars.map((b) => `<rect x="${(b.a * 1000).toFixed(1)}" width="${Math.max(1.5, (b.b - b.a) * 1000).toFixed(1)}" height="34" fill="${b.tone === 'off' ? 'transparent' : COL[b.tone]}"><title>${esc(b.text)}</title></rect>`).join('')}</svg>`;
-      if (strip && strip.type === 'line') g = `<svg class="strip" viewBox="0 0 1000 34" preserveAspectRatio="none"><polyline fill="none" stroke="${COL.good}" stroke-width="2" vector-effect="non-scaling-stroke" points="${strip.points.map(([x, y]) => `${(x * 1000).toFixed(1)},${(31 - y * 28).toFixed(1)}`).join(' ')}"/></svg>`;
+      if (strip && strip.type === 'bars') g = `<svg class="strip" viewBox="0 0 1000 34" preserveAspectRatio="none">${strip.bars.map((b) => `<rect x="${(b.a * 1000).toFixed(1)}" width="${Math.max(1.5, (b.b - b.a) * 1000).toFixed(1)}" height="34" fill="${b.tone === 'off' ? 'transparent' : this._pal[b.tone]}"><title>${esc(b.text)}</title></rect>`).join('')}</svg>`;
+      if (strip && strip.type === 'line') g = `<svg class="strip" viewBox="0 0 1000 34" preserveAspectRatio="none"><polyline fill="none" stroke="${this._pal.good}" stroke-width="2" vector-effect="non-scaling-stroke" points="${strip.points.map(([x, y]) => `${(x * 1000).toFixed(1)},${(31 - y * 28).toFixed(1)}`).join(' ')}"/></svg>`;
       const range = strip && strip.type === 'line' ? `, ${String(strip.lo).replace('.', ',')} bis ${String(strip.hi).replace('.', ',')}` : '';
       html = `<div class="top"><div><b>${esc((p.marker && p.marker.name) || (st && st.attributes.friendly_name) || id)}</b><small>jetzt ${esc(st ? stateText(id, st.state, st, p.marker, this._hass) : 'fehlt in HA')}${esc(range)}</small></div>${st ? `<button class="btn q" data-more="${esc(id)}">Details</button>` : ''}<button class="btn q" data-x>Schließen</button></div>${g}<div class="ax"><span>${clock(now - this._c.hours * 3600000)}</span><span>jetzt</span></div>`;
     }

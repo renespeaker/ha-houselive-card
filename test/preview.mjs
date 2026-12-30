@@ -74,6 +74,11 @@ const at = await p.evaluate(() => { const c = window.c; const t = c._house.cable
 await p.mouse.click(at[0], at[1]); await p.waitForTimeout(400); assert.match(await q('.info'), /Dose 1 Wohnen → Netzwerkschrank/); await shot('vorschau-leitungen');
 await tap('.pin[data-hub="Zählerschrank"]'); assert.match(await q('aside'), /Sicherungen[\s\S]*Küche/); await tap('aside [data-hub]'); assert.match(await q('aside'), /Schichten/);
 await tap('nav [data-m=live]'); await tap('[data-v=section]'); await p.waitForTimeout(300); await shot('vorschau-schnitt');
+// Hell und dunkel: Umschalten in Home Assistant wirkt sofort auf Karte und Haus, in jeder Ansicht
+const luma = () => p.evaluate(() => { const c = window.c; const bg = getComputedStyle(c.shadowRoot.querySelector('.stage')).backgroundImage.match(/\d+/g).slice(-3).map(Number); return [c.dataset.theme, c._scene.dark, bg[0]]; });
+await tap('[data-v=open]'); const theme = (dark) => p.evaluate((d) => { window.c.hass = { ...window.fake.hass, themes: { darkMode: d } }; }, dark).then(() => p.waitForTimeout(1000));
+await theme(false); const hell = await luma(); assert.equal(hell[0], 'light'); assert.equal(hell[1], false); assert.ok(hell[2] > 190, `Hintergrund ${hell[2]}`); await shot('vorschau-hell');
+await theme(true); const dunkel = await luma(); assert.equal(dunkel[0], 'dark'); assert.equal(dunkel[1], true); assert.ok(dunkel[2] < 40);
 // Abmelden beim Entfernen, Neustart beim Wiederkommen
 await p.evaluate(async () => { window.c.remove(); await new Promise((r) => setTimeout(r, 50)); }); assert.ok(await p.evaluate(() => window.fake.calls.includes('unsub'))); await p.evaluate(() => document.body.append(window.c)); await p.waitForFunction(() => window.c._scene && window.c._scene.frames > 0);
 await p.close();
