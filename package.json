@@ -1,0 +1,14 @@
+{
+  "name": "ha-houselive-card",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "TZ=Europe/Berlin node --test test/*.test.mjs",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "three": "0.169.0"
+  }
+}

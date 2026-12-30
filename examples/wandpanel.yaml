@@ -1,0 +1,54 @@
+# Beispiel für eine Ansicht. Alle Namen sind Platzhalter.
+# In Home Assistant: Ansicht bearbeiten, Dreipunkt-Menü, „In YAML bearbeiten“, Inhalt ersetzen.
+type: custom:ha-houselive-card
+model: media-source://media_source/local/haus.svg
+title: Lebendes Haus
+hours: 24          # Zeitraum für Aktivität und Rückblick
+return_s: 180      # nach so vielen Sekunden Ruhe zurück zu „Haus live“
+low_battery: 15    # Batterien ab diesem Wert (Prozent) melden
+
+# Welcher Raum im Modell gehört zu welchem Bereich in Home Assistant?
+# Nur nötig, wenn die Namen verschieden sind.
+areas:
+  Küche: [Küchenbereich]
+
+# Geräte mit festem Platz. pos: [x, y] in Metern im Grundriss, z = Höhe über dem Boden, floor: 0 = unten, 1 = oben
+markers:
+  - entity: light.stehlampe
+    name: Stehlampe
+    pos: [6.8, 4.2]
+    icon: bulb
+  - entity: switch.spuelmaschine
+    name: Spülmaschine
+    pos: [0.6, 7.2]
+    icon: dishwasher
+    operation: sensor.spuelmaschine_status      # läuft, fertig …
+    progress: sensor.spuelmaschine_fortschritt  # Prozent
+    fuse: '1'                                   # steht bei einem Ausfall dabei
+  - entity: media_player.fernseher
+    name: Fernseher
+    pos: [2, 0.6]
+    icon: tv
+    offline_ok: true   # nicht erreichbar heißt hier nur: aus
+    cable: Dose 1      # Name der Leitung im Modell
+  - entity: binary_sensor.terrassentuer
+    name: Terrassentür
+    pos: [3.4, 0.2]
+    z: 1.2
+    icon: door
+
+# Fällt ein Dienst aus, steht er einmal da statt jedes Gerät einzeln
+sources:
+  - name: Funkdienst
+    entity: binary_sensor.funkdienst_verbindung
+    members: ['binary_sensor.terrassentuer', 'sensor.funk_*']
+    pos: [7, 9]
+    z: 1.8
+    icon: wifi
+    tip: Dienst neu starten
+
+exclude: ['event.taste_*']        # erscheint nirgends
+no_place: ['device_tracker.*']    # steht unter „Ohne Ort“
+ignore_faults: ['switch.*_programm_*']
+tips:
+  binary_sensor.speicher_zustand: In der Oberfläche des Speichers nachsehen

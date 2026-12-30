@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { house } from './musterhaus.mjs';
+import * as L from '../src/logic.js';
+
+const NOW = Date.UTC(2026, 0, 10, 12);
+const st = (state, attributes = {}, min = 60) => ({ state, attributes, last_changed: new Date(NOW - min * 60000).toISOString() });
+const base = (extra = {}) => L.normalizeConfig({ model: 'x.svg', ...extra });
+const mk = (states, reg = {}) => ({ states, entities: Object.fromEntries(Object.entries(reg).map(([id, [area, device]]) => [id, { entity_id: id, area_id: area, device_id: device }])), devices: { d1: { name: 'Sensor A' }, d2: { name: 'Sensor B' } }, areas: { kueche: { name: 'Küche' }, wz: { name: 'Wohnzimmer' }, hof: { name: 'Hof' } } });
+const faults = (c, h) => L.findFaults(c, h, L.placer(c, house, h), NOW, house);
+
+test('Konfiguration: fehlende Angaben werden erklärt', () => {
+  assert.throws(() => L.normalizeConfig({}), /model/);
+  assert.throws(() => base({ markers: [{ entity: 'light.a' }] }), /pos/);
+  assert.equal(base().theme, 'auto');
+});
+
+test('Muster mit Stern', () => {
+  assert.ok(L.matches('event.rcv_50_1', ['event.rcv_*']));
+  assert.ok(!L.matches('sensor.event.rcv_1', ['event.rcv_*']));
+});
+
+test('Hausdatei: hin und zurück, auch mit Sonderzeichen', () => {
+  const svg = L.packHouse({ ...house, rooms: [{ ...house.rooms[0], name: 'A <b> & "C"' }] });
+  assert.equal(L.parseHouse(svg).rooms[0].name, 'A <b> & "C"');
+  assert.equal(L.parseHouse(svg.replace('<metadata id="haus">', '<metadata id="haus"><x:info>AAA=</x:info>')).rooms.length, 1);
+  assert.throws(() => L.parseHouse('{"version":9}'), /Format/);
+});
+
+test('Ort: über Bereich, Nebenname, YAML-Zuordnung und Pin', () => {
+  const h = mk({}, { 'light.k': ['kueche'], 'light.w': ['wz'], 'light.h': ['hof'], 'light.p': ['hof'] });
+  const p = L.placer(base({ areas: { Flur: ['Hof'] }, markers: [{ entity: 'light.p', pos: [1, 7] }] }), house, h);
+  assert.equal(p('light.k').room.name, 'Küche');
+  assert.equal(p('light.w').room.name, 'Wohnen');
+  assert.equal(p('light.h').room.name, 'Flur');
+  assert.equal(p('light.p').room.name, 'Küche');
+  assert.equal(p('light.fremd').room, null);
+});
+
+test('Aktivität: Zeile mit Namen, Raum, Text und Auslöser', () => {
+  const h = mk({ 'light.k': st('on', { friendly_name: 'Lampe' }) }, { 'light.k': ['kueche'] });
+  const r = L.activityRow({ when: NOW / 1000, entity_id: 'light.k', state: 'on', context_domain: 'automation', context_name: 'Abendlicht' }, h, L.placer(base(), house, h));
+  assert.deepEqual([r.at, r.name, r.text, r.room.name, r.by, r.tone], [NOW, 'Lampe', 'Licht an', 'Küche', 'durch „Abendlicht“', 'light']);
+  const a = L.activityRow({ when: NOW / 1000, domain: 'automation', name: 'Abendlicht', message: 'triggered' }, h, L.placer(base(), house, h));
+  assert.equal(a.text, 'Automation ausgelöst');
+  assert.equal(a.placed, false);
+});
+
+test('Aktivität: sortiert, ohne Doppelte, alte fallen weg, Wiederholungen zusammen', () => {
+  const r = (at, text = 'Bewegung') => ({ at, id: 'x', state: 'on', text, name: 'X', placed: true });
+  const rows = L.mergeRows([r(20), r(30)], [r(30), r(25), r(5)], 10);
+  assert.deepEqual(rows.map((x) => x.at), [20, 25, 30]);
+  const v = L.visibleRows(rows);
+  assert.equal(v.length, 1); assert.equal(v[0].count, 3); assert.equal(v[0].at, 30);
+  assert.equal(rows[0].count, undefined);
+  assert.equal(L.visibleRows(rows, { filter: 'ohne' }).length, 0);
+});
+
+test('Rückblick: an, aus und schon vorher an', () => {
+  const h = mk({ 'light.k': st('off'), 'light.w': st('off') }, { 'light.k': ['kueche'], 'light.w': ['wz'] });
+  const p = L.placer(base(), house, h);
+  const rows = [['light.k', 'on', 10], ['light.k', 'off', 30], ['light.w', 'off', 20]].map(([id, state, m]) => L.activityRow({ when: (NOW + m * 60000) / 1000, entity_id: id, state }, h, p)).sort((a, b) => a.at - b.at);
+  const at = (m) => L.activeAt(rows, NOW + m * 60000, h).map((x) => x.id).sort();
+  assert.deepEqual(at(5), ['light.k', 'light.w'].filter((x) => x === 'light.w'));
+  assert.deepEqual(at(15), ['light.k', 'light.w']);
+  assert.deepEqual(at(35), []);
+});
+
+test('Fehler: ein Gerät mit vielen Werten ist ein Fehler, ein einzelner fehlender Wert keiner', () => {
+  const h = mk({ 'sensor.a1': st('unavailable'), 'sensor.a2': st('unavailable'), 'sensor.b1': st('unavailable'), 'sensor.b2': st('5') }, { 'sensor.a1': ['kueche', 'd1'], 'sensor.a2': ['kueche', 'd1'], 'sensor.b1': ['kueche', 'd2'], 'sensor.b2': ['kueche', 'd2'] });
+  const f = faults(base(), h);
+  assert.equal(f.length, 1); assert.equal(f[0].name, 'Sensor A'); assert.equal(f[0].ids.length, 2); assert.equal(f[0].tone, 'bad');
+});
+
+test('Fehler: gemeinsame Ursache statt vieler Einzelfehler', () => {
+  const c = base({ markers: [{ entity: 'binary_sensor.tuer', name: 'Tür', pos: [2, 1] }], sources: [{ name: 'Funkdienst', entity: 'binary_sensor.funk', members: ['binary_sensor.tuer', 'sensor.tuer_*'], pos: [7, 9] }] });
+  const s = { 'binary_sensor.tuer': st('unavailable', { device_class: 'door' }), 'sensor.tuer_batterie': st('unavailable'), 'binary_sensor.funk': st('unavailable', { device_class: 'connectivity' }) };
+  const f = faults(c, mk(s));
+  assert.equal(f.length, 1); assert.equal(f[0].name, 'Funkdienst'); assert.equal(f[0].also[0].name, 'Tür');
+  s['binary_sensor.funk'] = st('on', { device_class: 'connectivity' });
+  assert.ok(!faults(c, mk(s)).some((x) => x.name === 'Funkdienst'));
+});
+
+test('Fehler: Sicherung und Leitung stehen dabei, zwei Ausfälle an einer Sicherung', () => {
+  const m = (n) => ({ entity: `switch.${n}`, name: n, pos: [1, 7], fuse: '4', cable: 'Dose 1' });
+  const one = faults(base({ markers: [m('a')] }), mk({ 'switch.a': st('unavailable') }));
+  assert.ok(one[0].cause.includes('Sicherung: 4') && one[0].cause.includes('Leitung: Dose 1'));
+  const two = faults(base({ markers: [m('a'), m('b')] }), mk({ 'switch.a': st('unavailable'), 'switch.b': st('unavailable') }));
+  assert.match(two[0].tip, /Sicherung 4 prüfen/);
+});
+
+test('Fehler: Hinweise am Pin gelten für das ganze Gerät', () => {
+  const h = mk({ 'switch.w': st('unavailable'), 'binary_sensor.w_verbunden': st('unavailable', { device_class: 'connectivity' }) }, { 'switch.w': ['kueche', 'd1'], 'binary_sensor.w_verbunden': ['kueche', 'd1'] });
+  const f = faults(base({ markers: [{ entity: 'switch.w', name: 'Waschmaschine', pos: [1, 7], offline: 'hint', tip: 'Aus ist normal' }] }), h);
+  assert.deepEqual(f.map((x) => [x.name, x.title, x.level, x.tip]), [['Waschmaschine', 'nicht verbunden', 1, 'Aus ist normal']]);
+});
+
+test('Fehler: ausgeblendet, aus ist normal, schwache Batterie', () => {
+  const c = base({ ignore_faults: ['sensor.x*'], markers: [{ entity: 'media_player.tv', name: 'TV', pos: [6, 4], offline_ok: true }] });
+  const f = faults(c, mk({ 'sensor.x1': st('unavailable'), 'media_player.tv': st('unavailable'), 'sensor.b': st('8', { device_class: 'battery', friendly_name: 'Melder' }), 'sensor.mein_iphone_akku': st('5', { device_class: 'battery' }) }));
+  assert.deepEqual(f.map((x) => x.title), ['Batterie bei 8 %']);
+});
+
+test('Verlauf: Zahlen als Linie, Zustände als Balken', () => {
+  const pts = [{ s: '10', lu: 1000 }, { s: '20', lu: 1050 }];
+  const l = L.historyStrip(pts, 1000000, 1100000, 'sensor.x', null, null);
+  assert.deepEqual([l.type, l.lo, l.hi, l.points], ['line', 10, 20, [[0, 0], [0.5, 1]]]);
+  const b = L.historyStrip([{ s: 'on', lu: 1000 }, { s: 'off', lu: 1050 }], 1000000, 1100000, 'light.x', null, null);
+  assert.deepEqual(b.bars.map((x) => [x.a, x.b, x.tone]), [[0, 0.5, 'light'], [0.5, 1, 'off']]);
+  assert.equal(L.historyStrip([], 0, 1, 'a.b').type, 'none');
+});
+
+test('Leitungen: Weg bis zum Schrank, „Dose 1“ ist nicht „Dose 10“', () => {
+  const t = L.findCable(house.cables, 'Dose 1');
+  assert.equal(t.name, 'Dose 1 Wohnen');
+  const r = L.cableRoute(house.cables, t);
+  assert.equal(r.target, 'Netzwerkschrank'); assert.equal(r.path.length, 2);
+  assert.equal(L.findCable({ tubes: [{ name: 'Dose 10' }] }, 'Dose 1'), null);
+});
+
+test('Texte sind geschützt', () => assert.equal(L.esc('<img src=x onerror="a">'), '&lt;img src=x onerror=&quot;a&quot;&gt;'));
