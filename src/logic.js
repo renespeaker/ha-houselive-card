@@ -433,3 +433,19 @@ export function navAmount(t) {
   const h = Math.max(0, t - 350) / 1000; const r = 1.5; const [a, b] = [0.2, 0.6];
   return 0.1 * Math.min(1, t / NAV_TAP) + (h < r ? a * h + (b - a) * h * h / (2 * r) : (a + b) / 2 * r + b * (h - r));
 }
+
+// Platz für ein Schild (halbe Breite w) an der Nadel mit Fußpunkt x, y: möglichst dicht am Symbol, damit klar ist, wohin es gehört.
+// taken = belegte Flächen [Mitte x, Mitte y, halbe Breite, halbe Höhe, Gewicht]; Gewicht 1 = nicht verdecken, kleiner = nur ungern.
+// Liefert [Versatz x, Abstand der Unterkante vom Fußpunkt].
+export function labelSpot(x, y, w, taken, [left, right]) {
+  const c = [[0, 52, 0], [w - 18, 52, 12], [18 - w, 52, 12], [w + 22, 17, 14], [-w - 22, 17, 14], [w + 14, 37, 16], [-w - 14, 37, 16], [w + 14, -3, 18], [-w - 14, -3, 18]];
+  for (let k = 1; k < 7; k++) c.push([0, 52 + 28 * k, 45 * k]);
+  let best = null;
+  for (const [dx0, o, base] of c) {
+    const dx = dx0 || Math.max(0, left + w - x) || Math.min(0, right - w - x); const cx = x + dx; const cy = y - o - 13;
+    let cost = base + (dx0 && (cx - w < left || cx + w > right) ? 1000 : 0);
+    for (const [tx, ty, tw, th, g] of taken) if (Math.abs(tx - cx) < tw + w && Math.abs(ty - cy) < th + 13) cost += g < 1 ? 20 * g : 1000;
+    if (!best || cost < best[2]) best = [dx, o, cost];
+  }
+  return best.slice(0, 2);
+}

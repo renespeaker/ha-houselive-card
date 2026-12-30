@@ -142,3 +142,12 @@ test('Bedienknöpfe: kleiner Schritt beim Antippen, beim Halten erst langsam', (
   const v = (t) => (L.navAmount(t + 10) - L.navAmount(t)) * 100;
   assert.ok(v(400) < 0.25 && v(1200) > v(400) && Math.abs(v(3000) - 0.6) < 1e-6);
 });
+
+test('Schilder bleiben an ihrer Nadel', () => {
+  const E = [5, 700]; const w = 90;
+  assert.deepEqual(L.labelSpot(300, 400, w, [], E), [0, 52]);
+  // Andere Nadel mit Schild direkt darüber: neben das Symbol statt ein Stockwerk höher
+  const [dx, o] = L.labelSpot(300, 400, w, [[300, 335, 40, 13, 1], [310, 340, 18, 18, 1]], E); assert.ok(o <= 52 && Math.abs(dx) > 0);
+  assert.equal(L.labelSpot(30, 400, w, [], E)[0], 65);
+  assert.ok(L.labelSpot(600, 400, w, [[600, 335, 40, 13, 1]], E)[0] < 0, 'nicht über den rechten Rand');
+});
